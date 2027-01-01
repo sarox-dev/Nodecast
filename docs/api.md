@@ -10,6 +10,19 @@ Default base URL: `http://localhost:5000`. Data endpoints require the JWT cookie
 - `POST /api/capture/{id}/reextract` — delete derived atomics and queue extraction again.
 - `GET /api/capture/{id}/markdown` — render that capture's atomics as Markdown.
 
+New browser and MCP captures persist a server-assigned `saved_by` value of `human` or `ai`. Existing records use `unknown`. Capture detail exposes the value.
+
+## MCP preview
+
+The opt-in `POST /mcp` endpoint serves stateless Streamable HTTP JSON to clients that can send a custom bearer header. It offers `search_memory` (local Recall) and `save_note` (an AI-authored capture that follows the normal indexing pipeline).
+
+1. On a separate Nodecast test instance, create a Library member and obtain its user ID.
+2. Set `NODECAST_MCP_PREVIEW_MEMBER_ID` and `NODECAST_MCP_PREVIEW_TOKEN` in the instance environment. Generate a dedicated token with `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. Both settings are required. The token grants read and write access to that member's Library.
+3. For remote testing, set `NODECAST_PUBLIC_ORIGIN` to the HTTPS origin and reverse-proxy the exact `/mcp` path to the loopback Nodecast instance. Leave other Nodecast routes private. Supply `Authorization: Bearer <token>` in the client. If the client sends an Origin header, it must match the configured origin.
+4. Initialize with protocol version `2025-11-25`, then list the tools. Save a synthetic note, check that its capture detail says `saved_by: ai`, and compare it to a new extension capture with `saved_by: human`. Check that requests without the token get HTTP 401.
+
+This preview supports one dedicated Library member per instance. It requires a client with configurable bearer headers. OAuth-based connection flows are outside the preview.
+
 ## Knowledge
 
 - `GET /api/atomics?q=&type=&limit=50`

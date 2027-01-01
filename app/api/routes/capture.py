@@ -108,7 +108,11 @@ def capture_item(
     body: dict,
     current_user: dict = Depends(get_capture_user),
 ):
-    user_id = current_user["user_id"]
+    return save_capture(body, current_user["user_id"], saved_by="human")
+
+
+def save_capture(body: dict, user_id: str, *, saved_by: str) -> CPResponse:
+    body = body.copy()
     now = datetime.now(timezone.utc)
     saved_at = now.isoformat().replace("+00:00", "Z")
 
@@ -149,10 +153,10 @@ def capture_item(
         project=package.project,
         raw_path=str(raw_path),
         save_reason=reason,
+        saved_by=saved_by,
     )
 
     has_anchor = bool(package.anchor and (package.anchor.selected_text or "").strip())
-    atomic_count = 0
 
     if page_html or has_anchor:
         add_pending_jobs_on_save(user_id, package.capture_id)
@@ -215,6 +219,7 @@ def get_capture(capture_id: str, current_user: dict = Depends(get_member_user)):
         "capture": raw.model_dump(exclude_none=True, mode="json"),
         "reason": {"text": ref.get("save_reason", ""), "status": ref.get("save_reason_status", "unknown")},
         "has_html": (Path(ref["raw_path"]) / "page.html").exists(),
+        "saved_by": ref["saved_by"],
     }
 
 

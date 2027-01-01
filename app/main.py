@@ -19,6 +19,7 @@ from app.api.routes.entities import router as entities_router
 from app.api.routes.atomics import router as atomics_router
 from app.api.routes.extension import router as extension_router
 from app.api.routes.memory import router as memory_router
+from app.api.routes.mcp import router as mcp_router
 from app.api.routes.admin import router as admin_router
 from app.api.routes.onboarding import router as onboarding_router
 from app.services.database import get_user_by_id, init_db, user_count
@@ -74,6 +75,7 @@ app.include_router(entities_router)
 app.include_router(atomics_router)
 app.include_router(extension_router)
 app.include_router(memory_router)
+app.include_router(mcp_router)
 app.include_router(admin_router)
 app.include_router(onboarding_router)
 
