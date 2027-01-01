@@ -83,7 +83,7 @@
     <script>
       function mcpReturnPath() {
         const value = new URLSearchParams(location.search).get('mcp_return');
-        return value?.startsWith('/mcp/oauth/authorize?') ? value : null;
+        return value === '/mcp/setup' || value?.startsWith('/mcp/oauth/authorize?') ? value : null;
       }
       async function loadAccounts() {
         const response = await fetch('/auth/accounts');

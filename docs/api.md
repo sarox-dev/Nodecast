@@ -25,6 +25,8 @@ Older records use `unknown` for fields that were unavailable when they were save
 
 Nodecast serves OAuth-protected Streamable HTTP at `/mcp`. The available tools are `search_memory` and `get_note` with `nodecast:read`, and `save_note` with `nodecast:write`.
 
+In Nodecast, open **Settings → Connect ChatGPT** or visit `/mcp/setup` for instance-specific setup instructions.
+
 ### Configure the Nodecast instance
 
 - Deploy behind HTTPS and set `NODECAST_PUBLIC_ORIGIN=https://your-nodecast-host`, `COOKIE_SECURE=true`, and `NODECAST_MCP_OAUTH_ENABLED=true`. Keep the Nodecast backend on loopback behind the reverse proxy.

@@ -1,10 +1,12 @@
 """ChatGPT OAuth discovery and Nodecast Library consent endpoints."""
 from html import escape
+import os
 import re
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
 from app.services.auth import get_user_from_cookie
@@ -13,6 +15,7 @@ from app.services import mcp_oauth as oauth
 
 
 router = APIRouter(include_in_schema=False)
+templates = Jinja2Templates(directory="app/templates")
 NO_CACHE = {"Cache-Control": "no-store", "Pragma": "no-cache", "Referrer-Policy": "no-referrer"}
 PKCE_CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")
 PKCE_VERIFIER = re.compile(r"[A-Za-z0-9.~_-]{43,128}")
@@ -188,6 +191,23 @@ async def token(request: Request):
         secret=secret, verifier=data["code_verifier"], redirect_uri=data["redirect_uri"], scope=data["scope"],
     )
     return JSONResponse(result, headers=NO_CACHE) if result else token_error("invalid_grant")
+
+
+@router.get("/mcp/setup")
+async def setup(request: Request):
+    principal = await get_user_from_cookie(request)
+    if not principal:
+        return RedirectResponse("/login?mcp_return=/mcp/setup", headers=NO_CACHE)
+    account = await run_in_threadpool(get_user_by_id, principal["user_id"])
+    if not account or account.get("disabled"):
+        raise HTTPException(403, "Nodecast account is unavailable", headers=NO_CACHE)
+    issuer = oauth.issuer()
+    return templates.TemplateResponse(
+        request, "mcp_setup.html",
+        {"username": account["username"], "is_member": account["role"] == "member",
+         "issuer": issuer, "port": os.getenv("APP_PORT", "5000")},
+        headers={**NO_CACHE, "Content-Security-Policy": "default-src 'none'; style-src 'self'; frame-ancestors 'none'"},
+    )
 
 
 @router.get("/mcp/connections")
