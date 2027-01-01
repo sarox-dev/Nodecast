@@ -1289,3 +1289,29 @@
   .ai-provider-card { grid-template-columns: 38px minmax(0, 1fr) auto; }
   .account-session-row { align-items: stretch; flex-direction: column; }
 }
+
+.settings-shortcuts {
+  display: grid;
+  gap: var(--space-1);
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-2);
+}
+.settings-shortcuts a {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 36px;
+  padding: .3rem .55rem;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: .82rem;
+  text-decoration: none;
+}
+.settings-shortcuts a:is(:hover, :focus-visible) {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+.settings-shortcuts svg { width: 16px; height: 16px; flex: none; }
+@media (max-width: 760px) {
+  .settings-shortcuts { display: flex; flex-wrap: wrap; }
+}

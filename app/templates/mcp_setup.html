@@ -18,16 +18,41 @@
     <section class="mcp-panel">
       <h2>Make Nodecast reachable</h2>
       <p>Choose an HTTPS option. Forward requests to <code>http://127.0.0.1:{{ port }}</code> when the proxy runs on this server. Keep the Nodecast port bound to loopback.</p>
-      <details>
-        <summary>Tailscale Funnel</summary>
-        <p>On a device with Funnel enabled, run <code>sudo tailscale funnel --bg {{ port }}</code>. Use the HTTPS URL shown by <code>tailscale funnel status</code>.</p>
-      </details>
-      <details>
-        <summary>Cloudflare Tunnel</summary>
-        <p>Create a named tunnel and route a hostname you control to your local Nodecast HTTP address. Use that hostname as the HTTPS origin.</p>
-      </details>
-      <details>
-        <summary>HTTPS reverse proxy</summary>
+      <div class="mcp-guides" aria-label="HTTPS setup guides">
+        <button id="tailscale-guide-button" type="button" class="mcp-guide-button" aria-expanded="false" aria-controls="tailscale-guide">
+          <svg class="mcp-guide-icon tailscale-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <g opacity=".45"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></g>
+            <circle cx="12" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/>
+          </svg>
+          <span>Tailscale Funnel</span><span class="mcp-guide-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <button id="cloudflare-guide-button" type="button" class="mcp-guide-button" aria-expanded="false" aria-controls="cloudflare-guide">
+          <svg class="mcp-guide-icon cloudflare-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M2 16a3 3 0 0 1 3.2-3 5.3 5.3 0 0 1 10.1-.7l.9 1.8-1 2.9H2z"/>
+            <path opacity=".68" d="M16.5 17l1-2.9a3 3 0 0 1 4.5 2.9z"/>
+          </svg>
+          <span>Cloudflare Tunnel</span><span class="mcp-guide-chevron" aria-hidden="true">⌄</span>
+        </button>
+      </div>
+      <section id="tailscale-guide" class="mcp-guide" aria-labelledby="tailscale-guide-button" hidden>
+        <ol>
+          <li>Install Tailscale on the Nodecast server, sign in, and enable Funnel in your tailnet policy.</li>
+          <li>On that server, run <code>sudo tailscale funnel --bg {{ port }}</code>.</li>
+          <li>Run <code>tailscale funnel status</code> and paste its public HTTPS address below.</li>
+        </ol>
+        <a href="https://tailscale.com/kb/1223/funnel">Tailscale Funnel documentation</a>
+      </section>
+      <section id="cloudflare-guide" class="mcp-guide" aria-labelledby="cloudflare-guide-button" hidden>
+        <ol>
+          <li>In Cloudflare One, create a named Tunnel for a domain in your Cloudflare account.</li>
+          <li>Install and run the tunnel connector on the Nodecast server using the command in Cloudflare One.</li>
+          <li>Add a published application route for a hostname such as <code>mcp.example.com</code>. Set the service to <code>http://127.0.0.1:{{ port }}</code> if the connector runs on the same host.</li>
+          <li>Paste the public HTTPS address for that hostname below.</li>
+        </ol>
+        <a href="https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/">Cloudflare Tunnel documentation</a>
+      </section>
+      <details class="mcp-proxy-help">
+        <summary>Use another HTTPS reverse proxy</summary>
         <p>Point your domain at a reverse proxy such as Caddy or Nginx with a trusted TLS certificate. Route Nodecast pages, OAuth discovery and MCP through the same hostname.</p>
       </details>
       <label for="public-origin">Public HTTPS address</label>

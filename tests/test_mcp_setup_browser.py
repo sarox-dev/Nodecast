@@ -61,6 +61,17 @@ def test_first_run_and_mcp_settings(installation, width):
         page.goto(installation + "/mcp/setup")
         assert page.locator("#mcp-url").input_value() == "https://nodecast.example/mcp"
         assert page.locator("#mcp-audience").input_value() == "owner"
+        tailscale = page.get_by_role("button", name="Tailscale Funnel")
+        cloudflare = page.get_by_role("button", name="Cloudflare Tunnel")
+        tailscale.click()
+        playwright.expect(tailscale).to_have_attribute("aria-expanded", "true")
+        playwright.expect(page.locator("#tailscale-guide")).to_contain_text("tailscale funnel --bg")
+        cloudflare.click()
+        playwright.expect(tailscale).to_have_attribute("aria-expanded", "false")
+        playwright.expect(page.locator("#tailscale-guide")).to_be_hidden()
+        playwright.expect(page.locator("#cloudflare-guide")).to_be_visible()
+        cloudflare.click()
+        playwright.expect(page.locator("#cloudflare-guide")).to_be_hidden()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
 
         member = page.request.post(installation + "/api/admin/users", data={

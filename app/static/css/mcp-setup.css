@@ -26,3 +26,30 @@
 .mcp-panel h1 { margin-top: 0; }
 .mcp-panel select { max-width: 100%; padding: .45rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
 .mcp-panel form > button + button { margin-left: .35rem; }
+.mcp-guides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: .5rem;
+  margin: .9rem 0 .45rem;
+}
+.mcp-panel .mcp-guide-button {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 44px;
+  padding: .55rem .65rem;
+  font-weight: 600;
+  text-align: left;
+}
+.mcp-panel .mcp-guide-button:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+.mcp-guide-icon { width: 20px; height: 20px; flex: none; }
+.cloudflare-icon { color: #f48120; }
+.mcp-guide-chevron { margin-left: auto; line-height: 1; }
+.mcp-guide-button[aria-expanded="true"] .mcp-guide-chevron { transform: rotate(180deg); }
+.mcp-guide { border: 1px solid var(--border); border-radius: 6px; margin-bottom: .65rem; padding: .7rem .85rem; }
+.mcp-guide ol { padding-left: 1.15rem; margin: 0 0 .55rem; }
+.mcp-guide li + li { margin-top: .3rem; }
+.mcp-panel .mcp-proxy-help { border-top: 0; }

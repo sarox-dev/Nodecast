@@ -55,3 +55,15 @@ publicOrigin?.addEventListener('input', () => {
   config.value = 'NODECAST_PUBLIC_ORIGIN=' + (origin || 'https://your-nodecast-host') +
     '\nNODECAST_MCP_OAUTH_ENABLED=true\nCOOKIE_SECURE=true';
 });
+
+const guideButtons = document.querySelectorAll('.mcp-guide-button');
+guideButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    const expand = button.getAttribute('aria-expanded') === 'false';
+    guideButtons.forEach((guideButton) => {
+      const active = guideButton === button && expand;
+      guideButton.setAttribute('aria-expanded', String(active));
+      document.getElementById(guideButton.getAttribute('aria-controls')).hidden = !active;
+    });
+  });
+});
