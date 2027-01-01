@@ -81,6 +81,10 @@
     </div>
     <script src="/static/js/extension-bridge.js?v=20261106-1"></script>
     <script>
+      function mcpReturnPath() {
+        const value = new URLSearchParams(location.search).get('mcp_return');
+        return value?.startsWith('/mcp/oauth/authorize?') ? value : null;
+      }
       async function loadAccounts() {
         const response = await fetch('/auth/accounts');
         if (!response.ok) return;
@@ -99,7 +103,7 @@
                 if (!result.ok) throw new Error('Could not switch account.');
                 if (account.role === 'member') { try { await window.nodecastExtension?.restoreConnection?.(); } catch {} }
               }
-              window.location.href = '/';
+              window.location.href = mcpReturnPath() || '/';
             } catch (error) {
               const output = document.getElementById('auth-error'); output.textContent = error.message; output.style.display = 'block'; button.disabled = false;
             }
@@ -125,7 +129,7 @@
           });
           const data = await res.json();
           if (data.success) {
-            window.location.href = data.requires_recovery_setup ? '/recovery/setup' : (data.user?.role === 'owner' || data.user?.role === 'moderator' ? '/admin' : '/');
+            window.location.href = mcpReturnPath() || (data.requires_recovery_setup ? '/recovery/setup' : (data.user?.role === 'owner' || data.user?.role === 'moderator' ? '/admin' : '/'));
           } else {
             errorEl.textContent = data.detail || 'Invalid username or password';
             errorEl.style.display = 'block';

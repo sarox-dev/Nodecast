@@ -21,16 +21,25 @@ Capture detail and listing expose two independently stored fields. Nodecast assi
 
 Older records use `unknown` for fields that were unavailable when they were saved. The original source address, when supplied, stays in `source.url`. To add a channel, assign it at the authenticated entry point and reuse the capture workflow.
 
-## MCP preview
+## MCP for ChatGPT
 
-The opt-in `POST /mcp` endpoint serves stateless Streamable HTTP JSON to clients that can send a custom bearer header. It offers `search_memory` (local Recall) `save_note` (an AI-authored capture that follows the normal indexing pipeline), and `get_note` (an immediate read by capture ID).
+Nodecast serves OAuth-protected Streamable HTTP at `/mcp`. The available tools are `search_memory` and `get_note` with `nodecast:read`, and `save_note` with `nodecast:write`.
 
-1. On a separate Nodecast test instance, create a Library member and obtain its user ID.
-2. Set `NODECAST_MCP_PREVIEW_MEMBER_ID` and `NODECAST_MCP_PREVIEW_TOKEN` in the instance environment. Generate a dedicated token with `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. Both settings are required. The token grants read and write access to that member's Library.
-3. For remote testing, set `NODECAST_PUBLIC_ORIGIN` to the HTTPS origin and reverse-proxy the exact `/mcp` path to the loopback Nodecast instance. Leave other Nodecast routes private. Supply `Authorization: Bearer <token>` in the client. If the client sends an Origin header, it must match the configured origin.
-4. Initialize with protocol version `2025-11-25`, then list the tools. Save a synthetic note, read it back with `get_note` from a new client connection, and check for `ai` / `mcp`. Create a new capture with the paired extension and check for `human` / `browser_extension`. Once indexing completes, search with `search_memory`. Check that requests without the token get HTTP 401.
+### Configure the Nodecast instance
 
-This preview supports one dedicated Library member per instance. It requires a client with configurable bearer headers. OAuth-based connection flows are outside the preview.
+- Deploy behind HTTPS and set `NODECAST_PUBLIC_ORIGIN=https://your-nodecast-host`, `COOKIE_SECURE=true`, and `NODECAST_MCP_OAUTH_ENABLED=true`. Keep the Nodecast backend on loopback behind the reverse proxy.
+- Use an instance with a Nodecast Library member account. For the first Internet-facing test, use a test instance and sample data. The browser also needs to reach the Nodecast sign-in and consent pages.
+- Make the following paths reachable on that hostname: `/mcp` and `/mcp/*`, `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`, `/.well-known/oauth-authorization-server`, and the ordinary Nodecast login page and its assets and auth endpoints. Do not select individual target accounts in proxy configuration.
+- In ChatGPT add a custom MCP server using the HTTPS URL ending in `/mcp`. Select OAuth and Client ID Metadata Document (CIMD) if prompted. This build supports the stable ChatGPT client document `https://chatgpt.com/oauth/client.json` and its stable callback. No client secret or preview token is required.
+
+### Verify with ChatGPT
+
+1. Open a chat with the connection enabled and invoke a Nodecast tool. Sign in to Nodecast if prompted. In Personal mode approve your sole Library account. In Shared mode, choose from Library accounts already signed into the current Nodecast browser session. Use the normal Nodecast sign-in first to add other accounts to that session.
+2. Ask ChatGPT to save a sample note. It should report `saved_by: ai` and `save_channel: mcp`. Ask it to read the note by ID in a new chat. After indexing, try a search.
+3. For Shared mode, authorize as a second account using a separate ChatGPT connection or disconnect and reconnect. Reading the first Library's sample capture by its ID should fail, even if you supply that ID to ChatGPT. Switching active accounts on the Nodecast website does not move an existing grant to another Library.
+4. Sign in as a Library member and open `/mcp/connections` to revoke ChatGPT access for that member. The old connection should require authorization again.
+
+The existing Nodecast login authenticates the user. The OAuth flow binds short-lived access tokens and rotating refresh tokens to the selected member and exact HTTPS MCP resource. The installation administrator and moderator roles do not represent Libraries.
 
 ## Knowledge
 

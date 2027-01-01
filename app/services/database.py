@@ -24,6 +24,15 @@ def get_users_db():
     conn.execute("PRAGMA journal_mode=WAL")
     conn.executescript("""
       CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,username TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,is_admin INTEGER DEFAULT 0,created_at TEXT DEFAULT '',token_version INTEGER NOT NULL DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS mcp_oauth_codes(
+        code_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        token_version INTEGER NOT NULL, client_id TEXT NOT NULL, resource TEXT NOT NULL,
+        redirect_uri TEXT NOT NULL, challenge TEXT NOT NULL, scope TEXT NOT NULL, expires_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS mcp_oauth_grants(
+        access_hash TEXT PRIMARY KEY, refresh_hash TEXT NOT NULL UNIQUE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_version INTEGER NOT NULL,
+        client_id TEXT NOT NULL, resource TEXT NOT NULL, scope TEXT NOT NULL,
+        access_expires_at INTEGER NOT NULL, refresh_expires_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS global_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL DEFAULT '');
       CREATE TABLE IF NOT EXISTS ai_oauth_transactions(state TEXT PRIMARY KEY,user_id TEXT NOT NULL,code_verifier TEXT NOT NULL,nonce TEXT NOT NULL,redirect_uri TEXT NOT NULL,created_at TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS web_sessions(id_hash TEXT PRIMARY KEY,active_user_id TEXT NOT NULL,created_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,FOREIGN KEY(active_user_id) REFERENCES users(id) ON DELETE CASCADE);
@@ -194,7 +203,7 @@ def list_web_session_accounts(secret):
     try:
         active=c.execute("SELECT active_user_id FROM web_sessions WHERE id_hash=? AND expires_at>?",(sid,now)).fetchone()
         if not active: return []
-        return [dict(r) | {"active": r["id"]==active["active_user_id"]} for r in c.execute("SELECT u.id,u.username,u.role FROM web_session_accounts a JOIN users u ON u.id=a.user_id WHERE a.session_id_hash=? ORDER BY a.authenticated_at DESC",(sid,))]
+        return [dict(r) | {"active": r["id"]==active["active_user_id"]} for r in c.execute("SELECT u.id,u.username,u.role,u.disabled FROM web_session_accounts a JOIN users u ON u.id=a.user_id WHERE a.session_id_hash=? ORDER BY a.authenticated_at DESC",(sid,))]
     finally: c.close()
 def switch_web_session_account(secret, uid):
     now=int(time.time()); sid=_session_hash(secret); c=get_users_db()

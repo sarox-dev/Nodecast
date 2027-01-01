@@ -1,7 +1,6 @@
-"""Opt-in Streamable HTTP preview for header-capable MCP clients."""
+"""Nodecast Streamable HTTP tools for OAuth-authorized Library members."""
 import json
-import os
-import secrets
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
@@ -9,9 +8,10 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from app.api.routes.capture import save_capture
-from app.services.database import get_capture_ref, get_user_by_id
+from app.services.database import get_capture_ref
 from app.services.memory_retrieval import query_memory
 from app.services.raw_storage import load_raw_capture
+from app.services import mcp_oauth as oauth
 
 router = APIRouter(include_in_schema=False)
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -40,22 +40,22 @@ class NoteArgs(BaseModel):
     capture_id: str = Field(pattern=r"^[A-Za-z0-9_-]{12,64}$")
 
 
-async def preview_member(request: Request) -> str:
-    token = os.getenv("NODECAST_MCP_PREVIEW_TOKEN", "")
-    member_id = os.getenv("NODECAST_MCP_PREVIEW_MEMBER_ID", "")
-    public_origin = os.getenv("NODECAST_PUBLIC_ORIGIN", "").rstrip("/")
-    if len(token) < 32 or not token.isascii() or not member_id:
-        raise HTTPException(404, "MCP preview is disabled", headers=NO_CACHE)
+async def authorized_grant(request: Request) -> dict:
+    issuer = oauth.issuer()
+    if not issuer:
+        raise HTTPException(404, "MCP OAuth is disabled", headers=NO_CACHE)
     origin = request.headers.get("origin")
-    if origin is not None and (not public_origin or origin != public_origin):
+    if origin is not None and origin != issuer:
         raise HTTPException(403, "Origin rejected", headers=NO_CACHE)
     scheme, _, supplied = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() != "bearer" or not secrets.compare_digest(supplied.encode(), token.encode()):
-        raise HTTPException(401, "MCP preview token required", headers={**NO_CACHE, "WWW-Authenticate": "Bearer"})
-    member = await run_in_threadpool(get_user_by_id, member_id)
-    if not member or member.get("disabled") or member.get("role") != "member":
-        raise HTTPException(403, "MCP preview member is unavailable", headers=NO_CACHE)
-    return member_id
+    if scheme.lower() == "bearer" and re.fullmatch(r"[A-Za-z0-9_-]{43}", supplied):
+        grant = await run_in_threadpool(oauth.get_grant, supplied, issuer + "/mcp")
+        if grant:
+            return grant
+    raise HTTPException(401, "Authorize Nodecast in ChatGPT", headers={
+        **NO_CACHE,
+        "WWW-Authenticate": f'Bearer resource_metadata="{issuer}/.well-known/oauth-protected-resource/mcp"',
+    })
 
 
 def rpc(request_id, *, result=None, error=None, status=200):
@@ -121,12 +121,12 @@ TOOLS = {
 
 
 @router.get("/mcp")
-def mcp_stream(_user_id: str = Depends(preview_member)):
+def mcp_stream(_grant: dict = Depends(authorized_grant)):
     return Response(status_code=405, headers={**NO_CACHE, "Allow": "POST"})
 
 
 @router.post("/mcp")
-async def mcp(request: Request, user_id: str = Depends(preview_member)):
+async def mcp(request: Request, grant: dict = Depends(authorized_grant)):
     version = request.headers.get("mcp-protocol-version")
     if version is not None and version not in VERSIONS:
         return rpc(None, error=(-32600, "Unsupported MCP protocol version"), status=400)
@@ -166,6 +166,7 @@ async def mcp(request: Request, user_id: str = Depends(preview_member)):
     if method == "tools/list":
         return rpc(request_id, result={"tools": [
             {"name": name, "description": description, "inputSchema": schema.model_json_schema(),
+             "securitySchemes": [{"type": "oauth2", "scopes": ["nodecast:read" if read_only else "nodecast:write"]}],
              "annotations": {"readOnlyHint": read_only, "destructiveHint": False, "openWorldHint": False}}
             for name, (schema, _, description, read_only) in TOOLS.items()
         ]})
@@ -174,10 +175,19 @@ async def mcp(request: Request, user_id: str = Depends(preview_member)):
     name = params.get("name")
     if not isinstance(name, str) or name not in TOOLS:
         return rpc(request_id, error=(-32602, "Unknown tool"))
-    schema, handler, _, _ = TOOLS[name]
+    schema, handler, _, read_only = TOOLS[name]
+    required_scope = "nodecast:read" if read_only else "nodecast:write"
+    if required_scope not in grant["scope"].split():
+        issuer = oauth.issuer()
+        scopes = " ".join(sorted(set(grant["scope"].split()) | {required_scope}))
+        raise HTTPException(403, "Insufficient Nodecast scope", headers={
+            **NO_CACHE,
+            "WWW-Authenticate": (f'Bearer error="insufficient_scope", scope="{scopes}", '
+                                 f'resource_metadata="{issuer}/.well-known/oauth-protected-resource/mcp"'),
+        })
     try:
         args = schema.model_validate(params.get("arguments", {}))
-        result = await run_in_threadpool(handler, user_id, args)
+        result = await run_in_threadpool(handler, grant["user_id"], args)
     except (ValidationError, ValueError):
         return rpc(request_id, result=tool_result({"error": "Invalid tool arguments"}, is_error=True))
     except HTTPException as exc:
