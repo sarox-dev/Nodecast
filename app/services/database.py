@@ -344,6 +344,7 @@ def init_user_db(uid):
                 c.execute(f"CREATE TRIGGER IF NOT EXISTS recall_revision_{table}_{action.lower()} AFTER {action} ON {table} BEGIN UPDATE recall_cache_revision SET revision=revision+1 WHERE id=1; END")
         _add_missing_columns(c, "captures", {
             "saved_by": "TEXT NOT NULL DEFAULT 'unknown'",
+            "save_channel": "TEXT NOT NULL DEFAULT 'unknown'",
             "save_reason": "TEXT NOT NULL DEFAULT ''",
             "save_reason_status": "TEXT NOT NULL DEFAULT 'unknown'",
             "save_reason_updated_at": "TEXT NOT NULL DEFAULT ''",
@@ -386,9 +387,9 @@ def init_db():
     for uid in user_ids: init_user_db(uid)
 
 
-def insert_capture_ref(user_id,capture_id,capture_type,source_url,source_title,source_site_name,captured_at,saved_at,tags,project,raw_path,save_reason="",saved_by="unknown"):
+def insert_capture_ref(user_id,capture_id,capture_type,source_url,source_title,source_site_name,captured_at,saved_at,tags,project,raw_path,save_reason="",saved_by="unknown",save_channel="unknown"):
     c=get_db(user_id)
-    try: c.execute("INSERT INTO captures (id,capture_type,source_url,source_title,source_site_name,captured_at,saved_at,tags,project,raw_path,save_reason,save_reason_status,save_reason_updated_at,saved_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(capture_id,capture_type,source_url,source_title,source_site_name,captured_at,saved_at,json.dumps(tags),project,raw_path,save_reason,"confirmed" if save_reason else "unknown",_now() if save_reason else "",saved_by)); c.commit()
+    try: c.execute("INSERT INTO captures (id,capture_type,source_url,source_title,source_site_name,captured_at,saved_at,tags,project,raw_path,save_reason,save_reason_status,save_reason_updated_at,saved_by,save_channel) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",(capture_id,capture_type,source_url,source_title,source_site_name,captured_at,saved_at,json.dumps(tags),project,raw_path,save_reason,"confirmed" if save_reason else "unknown",_now() if save_reason else "",saved_by,save_channel)); c.commit()
     finally: c.close()
 def _capture(r):
     d=dict(r)

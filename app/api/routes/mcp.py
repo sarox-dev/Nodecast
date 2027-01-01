@@ -11,6 +11,7 @@ from starlette.concurrency import run_in_threadpool
 from app.api.routes.capture import save_capture
 from app.services.database import get_capture_ref, get_user_by_id
 from app.services.memory_retrieval import query_memory
+from app.services.raw_storage import load_raw_capture
 
 router = APIRouter(include_in_schema=False)
 VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
@@ -31,6 +32,12 @@ class SaveArgs(BaseModel):
     text: str = Field(min_length=1, max_length=12000)
     source_url: HttpUrl | None = None
     capture_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{12,64}$")
+
+
+class NoteArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    capture_id: str = Field(pattern=r"^[A-Za-z0-9_-]{12,64}$")
 
 
 async def preview_member(request: Request) -> str:
@@ -71,6 +78,7 @@ def search_memory(user_id: str, args: SearchArgs) -> dict:
         source_id = source.get("source_id")
         capture = get_capture_ref(user_id, source_id) if source_id else None
         source["saved_by"] = capture["saved_by"] if capture else "unknown"
+        source["save_channel"] = capture["save_channel"] if capture else "unknown"
     return {key: packet[key] for key in ("items", "evidence", "sources")}
 
 
@@ -84,13 +92,31 @@ def save_note(user_id: str, args: SaveArgs) -> dict:
     }
     if args.capture_id:
         body["capture_id"] = args.capture_id
-    saved = save_capture(body, user_id, saved_by="ai")
-    return {"id": saved.id, "saved_by": "ai", "message": saved.message}
+    saved = save_capture(body, user_id, saved_by="ai", save_channel="mcp")
+    return {"id": saved.id, "saved_by": "ai", "save_channel": "mcp", "message": saved.message}
+
+
+def get_note(user_id: str, args: NoteArgs) -> dict:
+    capture = get_capture_ref(user_id, args.capture_id)
+    if not capture or capture["saved_by"] != "ai":
+        raise HTTPException(404, "AI note not found")
+    package = load_raw_capture(user_id, args.capture_id)
+    if not package or not package.anchor:
+        raise HTTPException(404, "AI note not found")
+    return {
+        "id": args.capture_id,
+        "title": package.source.title,
+        "text": package.anchor.selected_text,
+        "source_url": package.source.url,
+        "saved_by": capture["saved_by"],
+        "save_channel": capture["save_channel"],
+    }
 
 
 TOOLS = {
     "search_memory": (SearchArgs, search_memory, "Find evidence and sources in the Nodecast library.", True),
     "save_note": (SaveArgs, save_note, "Save an AI-selected note to the Nodecast library.", False),
+    "get_note": (NoteArgs, get_note, "Read an AI note by capture ID, including before indexing.", True),
 }
 
 
@@ -155,5 +181,6 @@ async def mcp(request: Request, user_id: str = Depends(preview_member)):
     except (ValidationError, ValueError):
         return rpc(request_id, result=tool_result({"error": "Invalid tool arguments"}, is_error=True))
     except HTTPException as exc:
-        return rpc(request_id, result=tool_result({"error": "Capture could not be saved", "status": exc.status_code}, is_error=True))
+        error = "AI note not found" if name == "get_note" else "Capture could not be saved"
+        return rpc(request_id, result=tool_result({"error": error, "status": exc.status_code}, is_error=True))
     return rpc(request_id, result=tool_result(result))

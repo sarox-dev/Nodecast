@@ -108,10 +108,13 @@ def capture_item(
     body: dict,
     current_user: dict = Depends(get_capture_user),
 ):
-    return save_capture(body, current_user["user_id"], saved_by="human")
+    return save_capture(
+        body, current_user["user_id"], saved_by="human",
+        save_channel=current_user.get("save_channel", "unknown"),
+    )
 
 
-def save_capture(body: dict, user_id: str, *, saved_by: str) -> CPResponse:
+def save_capture(body: dict, user_id: str, *, saved_by: str, save_channel: str) -> CPResponse:
     body = body.copy()
     now = datetime.now(timezone.utc)
     saved_at = now.isoformat().replace("+00:00", "Z")
@@ -154,6 +157,7 @@ def save_capture(body: dict, user_id: str, *, saved_by: str) -> CPResponse:
         raw_path=str(raw_path),
         save_reason=reason,
         saved_by=saved_by,
+        save_channel=save_channel,
     )
 
     has_anchor = bool(package.anchor and (package.anchor.selected_text or "").strip())
@@ -220,6 +224,7 @@ def get_capture(capture_id: str, current_user: dict = Depends(get_member_user)):
         "reason": {"text": ref.get("save_reason", ""), "status": ref.get("save_reason_status", "unknown")},
         "has_html": (Path(ref["raw_path"]) / "page.html").exists(),
         "saved_by": ref["saved_by"],
+        "save_channel": ref["save_channel"],
     }
 
 
