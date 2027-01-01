@@ -2,24 +2,63 @@
 from contextlib import closing, contextmanager
 import base64
 import hashlib
+import json
 import os
 import secrets
 import time
 from urllib.parse import urlsplit
 
-from app.services.database import get_users_db
+from app.services.database import get_account_mode, get_users_db
 
 
 CHATGPT_CLIENT = "https://chatgpt.com/oauth/client.json"
 CHATGPT_REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect"
+CLAUDE_CLIENT = "nodecast-claude"
+CLAUDE_REDIRECT = "https://claude.ai/api/mcp/auth_callback"
 SCOPES = frozenset({"nodecast:read", "nodecast:write"})
 ACCESS_SECONDS = 3600
 REFRESH_SECONDS = 30 * 24 * 3600
 
 
+def client_settings(db=None):
+    if db is None:
+        with closing(get_users_db()) as connection:
+            return client_settings(connection)
+    row = db.execute("SELECT value FROM global_settings WHERE key='mcp_clients'").fetchone()
+    return json.loads(row["value"]) if row else {
+        "chatgpt": True, "claude": False, "custom_id": "", "custom_redirect": "",
+    }
+
+
+def clients(settings=None):
+    settings = client_settings() if settings is None else settings
+    registered = {}
+    if settings["chatgpt"]:
+        registered[CHATGPT_CLIENT] = ("ChatGPT", CHATGPT_REDIRECT)
+    if settings["claude"]:
+        registered[CLAUDE_CLIENT] = ("Claude", CLAUDE_REDIRECT)
+    if settings["custom_id"]:
+        registered[settings["custom_id"]] = ("Custom MCP client", settings["custom_redirect"])
+    return registered
+
+
+def save_client_settings(settings):
+    with write_grant() as db:
+        previous = clients(client_settings(db))
+        current = clients(settings)
+        for client_id, registration in previous.items():
+            if current.get(client_id) != registration:
+                db.execute("DELETE FROM mcp_oauth_codes WHERE client_id=?", (client_id,))
+                db.execute("DELETE FROM mcp_oauth_grants WHERE client_id=?", (client_id,))
+        db.execute("""INSERT INTO global_settings(key,value) VALUES ('mcp_clients',?)
+                      ON CONFLICT(key) DO UPDATE SET value=excluded.value""", (json.dumps(settings),))
+
+
 def issuer() -> str:
     value = os.getenv("NODECAST_PUBLIC_ORIGIN", "").rstrip("/")
     if os.getenv("NODECAST_MCP_OAUTH_ENABLED", "").lower() != "true":
+        return ""
+    if get_account_mode() == "solo":
         return ""
     parsed = urlsplit(value)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
@@ -42,6 +81,9 @@ def issue_code(*, user_id, client_id, resource, redirect_uri, challenge, scope):
     code = secrets.token_urlsafe(32)
     now = int(time.time())
     with write_grant() as db:
+        client = clients(client_settings(db)).get(client_id)
+        if not client or client[1] != redirect_uri:
+            return None
         db.execute("DELETE FROM mcp_oauth_codes WHERE expires_at <= ?", (now,))
         inserted = db.execute("""INSERT INTO mcp_oauth_codes
             (code_hash, user_id, token_version, client_id, resource, redirect_uri, challenge, scope, expires_at)
@@ -56,6 +98,8 @@ def exchange(*, grant_type, client_id, resource, secret, verifier="", redirect_u
     access = secrets.token_urlsafe(32)
     refresh = secrets.token_urlsafe(32)
     with write_grant() as db:
+        if client_id not in clients(client_settings(db)):
+            return None
         if grant_type == "authorization_code":
             row = db.execute("""SELECT * FROM mcp_oauth_codes
                 WHERE code_hash=? AND client_id=? AND resource=? AND redirect_uri=? AND expires_at>?""",
@@ -93,11 +137,13 @@ def exchange(*, grant_type, client_id, resource, secret, verifier="", redirect_u
 
 def get_grant(access_token: str, resource: str):
     with closing(get_users_db()) as db:
-        row = db.execute("""SELECT g.user_id, g.scope FROM mcp_oauth_grants g JOIN users u ON g.user_id=u.id
+        row = db.execute("""SELECT g.user_id, g.scope, g.client_id FROM mcp_oauth_grants g JOIN users u ON g.user_id=u.id
             WHERE g.access_hash=? AND g.resource=? AND g.access_expires_at>?
             AND u.role='member' AND u.disabled=0 AND u.token_version=g.token_version""",
             (digest(access_token), resource, int(time.time()))).fetchone()
-    return dict(row) if row else None
+        if row and row["client_id"] in clients(client_settings(db)):
+            return {"user_id": row["user_id"], "scope": row["scope"]}
+    return None
 
 
 def revoke_connections(user_id: str):

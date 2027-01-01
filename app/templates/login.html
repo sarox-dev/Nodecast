@@ -129,7 +129,7 @@
           });
           const data = await res.json();
           if (data.success) {
-            window.location.href = mcpReturnPath() || (data.requires_recovery_setup ? '/recovery/setup' : (data.user?.role === 'owner' || data.user?.role === 'moderator' ? '/admin' : '/'));
+            window.location.href = mcpReturnPath() || (data.requires_recovery_setup ? '/recovery/setup' : '/');
           } else {
             errorEl.textContent = data.detail || 'Invalid username or password';
             errorEl.style.display = 'block';

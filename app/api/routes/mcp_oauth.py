@@ -2,7 +2,7 @@
 from html import escape
 import os
 import re
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
 from app.services.auth import get_user_from_cookie
-from app.services.database import get_user_by_id, list_web_session_accounts
+from app.services.database import get_account_mode, get_user_by_id, list_web_session_accounts
 from app.services import mcp_oauth as oauth
 
 
@@ -67,11 +67,12 @@ def fields(data, keys):
 
 def authorization_params(data, issuer):
     params = fields(data, AUTH_FIELDS)
-    if (params["client_id"] != oauth.CHATGPT_CLIENT or params["redirect_uri"] != oauth.CHATGPT_REDIRECT
+    client = oauth.clients().get(params["client_id"])
+    if (not client or params["redirect_uri"] != client[1]
             or params["resource"] != issuer + "/mcp" or params["response_type"] != "code"
             or params["code_challenge_method"] != "S256" or not PKCE_CHALLENGE.fullmatch(params["code_challenge"])
             or not params["state"]):
-        raise HTTPException(400, "Invalid ChatGPT authorization request", headers=NO_CACHE)
+        raise HTTPException(400, "Invalid MCP authorization request", headers=NO_CACHE)
     scopes = set(params["scope"].split()) if params["scope"] else oauth.SCOPES
     if not scopes <= oauth.SCOPES:
         raise HTTPException(400, "Unsupported Nodecast scope", headers=NO_CACHE)
@@ -95,8 +96,17 @@ def page(title, content):
     return HTMLResponse(
         f'<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" '
         f'content="width=device-width, initial-scale=1"><title>{title}</title>'
-        f'<main><h1>{title}</h1>{content}</main></html>',
-        headers={**NO_CACHE, "Content-Security-Policy": "default-src 'none'; form-action 'self'; frame-ancestors 'none'"},
+        '<link rel="stylesheet" href="/static/css/base.css">'
+        '<link rel="stylesheet" href="/static/css/theme-default.css">'
+        '<link rel="stylesheet" href="/static/css/mcp-setup.css">'
+        f'<main class="mcp-page"><section class="mcp-panel" aria-label="{title}">'
+        f'<h1>{title}</h1>{content}</section></main></html>',
+        headers={
+            **NO_CACHE,
+            # Keep Origin on same-origin form POSTs without leaking OAuth parameters cross-origin.
+            "Referrer-Policy": "same-origin",
+            "Content-Security-Policy": "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'",
+        },
     )
 
 
@@ -108,8 +118,9 @@ async def authorize(request: Request):
     if not accounts:
         next_path = "/mcp/oauth/authorize?" + urlencode(params)
         href = escape("/login?" + urlencode({"mcp_return": next_path}), quote=True)
-        return page("Connect ChatGPT to Nodecast",
+        return page("Connect to Nodecast",
                     f'<p>Sign in with the Library account you want to connect.</p><a href="{href}">Sign in</a>')
+    client = escape(oauth.clients().get(params["client_id"], ("MCP client", ""))[0])
     options = "".join(
         f'<option value="{escape(account["id"], quote=True)}">{escape(account["username"])}</option>'
         for account in accounts
@@ -121,8 +132,8 @@ async def authorize(request: Request):
     actions = "read and save notes in" if oauth.SCOPES <= set(params["scope"].split()) else (
         "save notes in" if "nodecast:write" in params["scope"].split() else "read from"
     )
-    return page("Connect ChatGPT to Nodecast",
-                f'<p>Allow ChatGPT to {actions} the selected Library.</p>'
+    return page("Connect to Nodecast",
+                f'<p>Allow {client} to {actions} the selected Library.</p>'
                 '<form method="post" action="/mcp/oauth/authorize">'
                 f'{hidden}<label>Library account <select name="user_id">{options}</select></label>'
                 '<button name="decision" value="allow">Connect</button>'
@@ -169,7 +180,8 @@ async def token(request: Request):
     async with request.form() as form:
         data = fields(form, ("grant_type", "client_id", "resource", "code", "refresh_token",
                              "code_verifier", "redirect_uri", "scope"))
-    if data["client_id"] != oauth.CHATGPT_CLIENT:
+    client = oauth.clients().get(data["client_id"])
+    if not client:
         return token_error("invalid_client")
     grant = data["grant_type"]
     resource = data["resource"] or (issuer + "/mcp" if grant == "refresh_token" else "")
@@ -177,7 +189,7 @@ async def token(request: Request):
         return token_error("invalid_target")
     if grant == "authorization_code":
         secret = data["code"]
-        if (data["redirect_uri"] != oauth.CHATGPT_REDIRECT or not PKCE_VERIFIER.fullmatch(data["code_verifier"])
+        if (data["redirect_uri"] != client[1] or not PKCE_VERIFIER.fullmatch(data["code_verifier"])
                 or data["scope"]):
             return token_error("invalid_grant")
     elif grant == "refresh_token":
@@ -201,13 +213,49 @@ async def setup(request: Request):
     account = await run_in_threadpool(get_user_by_id, principal["user_id"])
     if not account or account.get("disabled"):
         raise HTTPException(403, "Nodecast account is unavailable", headers=NO_CACHE)
-    issuer = oauth.issuer()
+    issuer = await run_in_threadpool(oauth.issuer)
+    mode = await run_in_threadpool(get_account_mode)
+    settings = await run_in_threadpool(oauth.client_settings)
     return templates.TemplateResponse(
         request, "mcp_setup.html",
         {"username": account["username"], "is_member": account["role"] == "member",
+         "is_owner": account["role"] == "owner", "mode": mode, "clients": settings,
+         "saved": request.query_params.get("saved") == "1", "claude_id": oauth.CLAUDE_CLIENT,
          "issuer": issuer, "port": os.getenv("APP_PORT", "5000")},
-        headers={**NO_CACHE, "Content-Security-Policy": "default-src 'none'; style-src 'self'; frame-ancestors 'none'"},
+        headers={**NO_CACHE, "Content-Security-Policy": "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'",
+                 "Referrer-Policy": "same-origin"},
     )
+
+
+@router.post("/mcp/setup/clients")
+async def save_clients(request: Request):
+    principal = await get_user_from_cookie(request)
+    account = await run_in_threadpool(get_user_by_id, principal["user_id"]) if principal else None
+    if not account or account["role"] != "owner" or account.get("disabled") or not account["recovery_setup_complete"]:
+        raise HTTPException(403, "Installation owner permission required", headers=NO_CACHE)
+    if await run_in_threadpool(get_account_mode) == "solo":
+        raise HTTPException(403, "Remote MCP is disabled for this installation", headers=NO_CACHE)
+    origin = request.headers.get("origin")
+    loopback = request.url.hostname in {"localhost", "127.0.0.1", "::1"}
+    if not origin or (origin != oauth.issuer() and not (loopback and origin == str(request.base_url).rstrip("/"))):
+        raise HTTPException(403, "Invalid settings origin", headers=NO_CACHE)
+    async with request.form() as form:
+        custom = fields(form, ("custom_id", "custom_redirect"))
+        settings = {"chatgpt": form.get("chatgpt") == "on", "claude": form.get("claude") == "on",
+                    **{key: value.strip() for key, value in custom.items()}}
+    client_id, redirect = settings["custom_id"], settings["custom_redirect"]
+    if client_id or redirect:
+        try:
+            target = urlsplit(redirect)
+            valid_redirect = (target.scheme == "https" and target.hostname and not target.username
+                              and not target.password and not target.fragment and not target.query
+                              and not re.search(r"[\s\\]", redirect))
+        except ValueError:
+            valid_redirect = False
+        if not client_id or re.search(r"\s", client_id) or client_id in {oauth.CHATGPT_CLIENT, oauth.CLAUDE_CLIENT} or not valid_redirect:
+            raise HTTPException(422, "Enter a unique client ID and an exact HTTPS callback URL", headers=NO_CACHE)
+    await run_in_threadpool(oauth.save_client_settings, settings)
+    return RedirectResponse("/mcp/setup?saved=1", status_code=303, headers=NO_CACHE)
 
 
 @router.get("/mcp/connections")
@@ -219,7 +267,7 @@ async def connections(request: Request):
     name = escape(principal["username"])
     return page("Nodecast MCP connections", f'<p>Signed in as {name}.</p>'
                 '<form method="post" action="/mcp/connections/revoke">'
-                '<button>Disconnect ChatGPT from this account</button></form>')
+                '<button>Disconnect all MCP clients</button></form>')
 
 
 @router.post("/mcp/connections/revoke")
@@ -229,4 +277,4 @@ async def revoke(request: Request):
     if not principal:
         raise HTTPException(401, "Sign in to Nodecast", headers=NO_CACHE)
     await run_in_threadpool(oauth.revoke_connections, principal["user_id"])
-    return page("ChatGPT disconnected", '<p>Connections to this account have been revoked.</p>')
+    return page("MCP clients disconnected", '<p>Connections to this account have been revoked.</p>')

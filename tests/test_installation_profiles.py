@@ -61,3 +61,26 @@ def test_personal_mode_startup_rejects_existing_multi_member_install(monkeypatch
 
     with pytest.raises(RuntimeError, match="more than one Library member"):
         main.startup()
+
+
+@pytest.mark.parametrize("mode, owner_has_library", [("solo", True), ("shared", False)])
+def test_first_account_persists_mode_and_library_access(tmp_path, monkeypatch, mode, owner_has_library):
+    monkeypatch.setattr(database, "CONTENTS_DIR", tmp_path)
+    monkeypatch.setattr(database, "USERS_DB_PATH", tmp_path / "users.db")
+    monkeypatch.setenv("NODECAST_ACCOUNT_MODE", "personal")
+
+    owner_id = database.create_registered_user("owner", "hash", owner=True, account_mode=mode)
+    owner = database.get_user_by_id(owner_id)
+    assert owner["role"] == "owner"
+    assert database.get_account_mode() == mode
+    assert database.has_library(owner) is owner_has_library
+
+    database.set_global_setting("open_registration", "true")
+    if mode == "solo":
+        with pytest.raises(ValueError, match="single account"):
+            database.create_registered_user("member", "hash", owner=False)
+        with pytest.raises(ValueError, match="single account"):
+            database.create_user_in_db("member", "hash", enforce_profile=True)
+    else:
+        member_id = database.create_registered_user("member", "hash", owner=False)
+        assert database.has_library(database.get_user_by_id(member_id))

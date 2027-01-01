@@ -97,7 +97,10 @@ def users(current_user: dict = Depends(get_current_user)):
 def create_account(req: CreateAccountRequest, current_user: dict = Depends(get_current_user)):
     actor = _actor(current_user)
     role = req.role if req.role in {"member", "moderator"} else "member"
-    if get_account_mode() == "personal" and (role != "member" or member_count() >= 1):
+    mode = get_account_mode()
+    if mode == "solo":
+        raise HTTPException(409, "This installation has a single account")
+    if mode == "personal" and (role != "member" or member_count() >= 1):
         raise HTTPException(409, "Personal installations allow one Library member; change the setup to Shared first")
     if role == "moderator" and actor["role"] != "owner": raise HTTPException(403, "Only the owner can create moderators")
     username = req.username.strip().lower()

@@ -86,11 +86,14 @@ def create_user_in_db(username,password_hash,is_admin=False,role=None,*,enforce_
         assigned_role = role or ("owner" if is_admin else "member")
         if enforce_profile:
             c.execute("BEGIN IMMEDIATE")
-            if get_account_mode() == "personal" and (assigned_role != "member" or c.execute("SELECT 1 FROM users WHERE role='member' LIMIT 1").fetchone()):
+            mode = get_account_mode(c)
+            if mode == "solo":
+                raise ValueError("This installation has a single account")
+            if mode == "personal" and (assigned_role != "member" or c.execute("SELECT 1 FROM users WHERE role='member' LIMIT 1").fetchone()):
                 raise ValueError("This personal installation already has its Library account")
         c.execute("INSERT INTO users(id,username,password_hash,is_admin,role,created_at) VALUES (?,?,?,?,?,?)",(uid,username,password_hash,int(assigned_role == "owner"),assigned_role,_now())); c.commit(); return uid
     finally: c.close()
-def create_registered_user(username, password_hash, *, owner):
+def create_registered_user(username, password_hash, *, owner, account_mode=None):
     """Recheck registration policy in the same transaction as the insert."""
     db = get_users_db()
     try:
@@ -99,7 +102,10 @@ def create_registered_user(username, password_hash, *, owner):
         if owner != (not has_users):
             raise ValueError("Registration state changed. Please try again.")
         if not owner:
-            if get_account_mode() == "personal" and db.execute("SELECT 1 FROM users WHERE role='member' LIMIT 1").fetchone():
+            mode = get_account_mode(db)
+            if mode == "solo":
+                raise ValueError("This installation has a single account")
+            if mode == "personal" and db.execute("SELECT 1 FROM users WHERE role='member' LIMIT 1").fetchone():
                 raise ValueError("This personal installation already has its Library account")
             setting = db.execute("SELECT value FROM global_settings WHERE key='open_registration'").fetchone()
             if not (setting and setting["value"] == "true"):
@@ -110,6 +116,8 @@ def create_registered_user(username, password_hash, *, owner):
         role = "owner" if owner else "member"
         db.execute("INSERT INTO users(id,username,password_hash,is_admin,role,created_at) VALUES (?,?,?,?,?,?)",
                    (uid, username, password_hash, int(owner), role, _now()))
+        if owner and account_mode:
+            db.execute("INSERT INTO global_settings(key,value) VALUES ('account_mode',?)", (account_mode,))
         db.commit()
         return uid
     finally:
@@ -569,12 +577,26 @@ def set_global_setting(key,value):
     finally: c.close()
 
 
-def get_account_mode():
-    """Return the deployment account policy selected by the installer."""
+def get_account_mode(db=None):
+    """Use the first-run selection when present, preserving legacy profiles."""
+    if db is None:
+        selected = get_global_setting("account_mode")
+    else:
+        row = db.execute("SELECT value FROM global_settings WHERE key='account_mode'").fetchone()
+        selected = row["value"] if row else ""
+    if selected in {"solo", "shared"}:
+        return selected
     # Legacy installations predate this setting and may already have multiple
     # members, so absence must preserve their shared behavior.
     value = os.getenv("NODECAST_ACCOUNT_MODE", "shared").strip().lower()
     return value if value in {"personal", "shared"} else "shared"
+
+
+def has_library(account):
+    return bool(account and not account.get("disabled") and (
+        account.get("role") == "member"
+        or (account.get("role") == "owner" and get_account_mode() == "solo")
+    ))
 
 
 def member_count():

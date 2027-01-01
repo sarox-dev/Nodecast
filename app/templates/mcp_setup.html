@@ -3,59 +3,123 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Connect ChatGPT · Nodecast</title>
+  <title>MCP connections · Nodecast</title>
+  <link rel="stylesheet" href="/static/css/base.css">
+  <link rel="stylesheet" href="/static/css/theme-default.css">
   <link rel="stylesheet" href="/static/css/mcp-setup.css">
+  <script defer src="/static/js/mcp-setup.js"></script>
 </head>
 <body>
-  <main>
-    <a href="/">← Nodecast</a>
-    <h1>Connect ChatGPT</h1>
-    <p>Give ChatGPT access to search your Nodecast Library and save notes to it.</p>
-    <dl>
-      <dt>Signed in as</dt><dd>{{ username }}</dd>
-      <dt>MCP configuration</dt>
-      <dd>{{ "Enabled · HTTPS reachability not yet checked" if issuer else "Disabled · Set an HTTPS origin and enable OAuth" }}</dd>
-    </dl>
-    {% if not is_member %}
-    <p><strong>A Library member account is required.</strong> Sign in or switch to one when ChatGPT asks you to authorize the connection.</p>
-    {% endif %}
-    <ol class="steps">
-      <li>
-        <h2>Make this instance reachable</h2>
-        {% if issuer %}
-        <p>From outside your local network, open the discovery URL. It should show JSON with an issuer of <code>{{ issuer }}</code>.</p>
-        <a href="{{ issuer }}/.well-known/oauth-authorization-server" target="_blank" rel="noopener noreferrer">Open OAuth discovery</a>
-        {% else %}
-        <p>Set up a Cloudflare Tunnel or Tailscale Funnel for this test instance and record its public HTTPS origin. Forward to <code>http://127.0.0.1:{{ port }}</code> if your tunnel runs on the same host.</p>
-        <p>Set these values in the instance’s <code>.env</code>, then restart Nodecast. For Docker Compose, use <code>docker compose up -d --force-recreate</code>.</p>
-        <pre>NODECAST_PUBLIC_ORIGIN=https://your-nodecast-host
+  <main class="mcp-page">
+    <a href="{{ '/admin' if is_owner else '/' }}">← {{ 'Installation settings' if is_owner else 'Library' }}</a>
+    <h1>MCP connections</h1>
+    <p class="muted">Signed in as {{ username }}</p>
+    {% if mode == 'solo' %}
+    <section class="mcp-panel">
+      <h2>This installation is local</h2>
+      <p>Your Library is available on this computer. Remote MCP connections require a shared installation.</p>
+    </section>
+    {% elif is_owner %}
+    <section class="mcp-panel">
+      <h2>Make Nodecast reachable</h2>
+      <p>Choose an HTTPS option. Forward requests to <code>http://127.0.0.1:{{ port }}</code> when the proxy runs on this server. Keep the Nodecast port bound to loopback.</p>
+      <details>
+        <summary>Tailscale Funnel</summary>
+        <p>On a device with Funnel enabled, run <code>sudo tailscale funnel --bg {{ port }}</code>. Use the HTTPS URL shown by <code>tailscale funnel status</code>.</p>
+      </details>
+      <details>
+        <summary>Cloudflare Tunnel</summary>
+        <p>Create a named tunnel and route a hostname you control to your local Nodecast HTTP address. Use that hostname as the HTTPS origin.</p>
+      </details>
+      <details>
+        <summary>HTTPS reverse proxy</summary>
+        <p>Point your domain at a reverse proxy such as Caddy or Nginx with a trusted TLS certificate. Route Nodecast pages, OAuth discovery and MCP through the same hostname.</p>
+      </details>
+      <label for="public-origin">Public HTTPS address</label>
+      <input id="public-origin" type="url" value="{{ issuer }}" placeholder="https://your-nodecast-host" aria-describedby="public-origin-help">
+      <p class="muted" id="public-origin-help">Enter the address supplied by your tunnel or reverse proxy.</p>
+      <label for="mcp-env">Installation environment</label>
+      <div class="copy-field">
+        <textarea id="mcp-env" readonly rows="3">NODECAST_PUBLIC_ORIGIN={{ issuer or 'https://your-nodecast-host' }}
 NODECAST_MCP_OAUTH_ENABLED=true
-COOKIE_SECURE=true</pre>
-        <p>Open the HTTPS address in your browser and return to this page.</p>
-        {% endif %}
-      </li>
-      <li>
-        <h2>Add the MCP server in ChatGPT</h2>
-        {% if issuer %}
-        <label for="mcp-url">MCP server URL</label>
-        <input id="mcp-url" value="{{ issuer }}/mcp" readonly spellcheck="false">
-        {% else %}
-        <p>After configuration, your server URL will be shown here. It ends in <code>/mcp</code>.</p>
-        {% endif %}
-        <p>Open Plugins in ChatGPT and choose Add custom MCP server. Paste the URL, choose OAuth, and select Client ID Metadata Document (CIMD) if prompted.</p>
-        <p>Sign in to Nodecast and approve the Library you want ChatGPT to use. Your Library stays on this instance. Content returned by MCP is shared with ChatGPT.</p>
-        <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>
-      </li>
-      <li>
-        <h2>Save a note and read it back</h2>
-        <p>In a chat with the Nodecast connection enabled, send:</p>
-        <blockquote>Use Nodecast to save a note titled “MCP test” with the text “My test project is named Amber.” Return the capture ID.</blockquote>
-        <p>In a new chat, ask Nodecast to read the note using that capture ID. After indexing, try searching for “Amber”.</p>
-      </li>
-    </ol>
-    {% if issuer and is_member %}
-    <a href="/mcp/connections">Manage or revoke ChatGPT access</a>
+COOKIE_SECURE=true</textarea>
+        <button type="button" data-copy="mcp-env">Copy</button>
+      </div>
+      <p>Add these settings to the server environment and restart Nodecast. With Docker Compose, run <code>docker compose up -d --force-recreate app</code>.</p>
+      {% if issuer %}
+      <p><a href="{{ issuer }}/.well-known/oauth-authorization-server">Check OAuth discovery</a> from outside your network. Confirm the returned issuer matches your HTTPS origin.</p>
+      {% endif %}
+    </section>
+    <section class="mcp-panel">
+      <h2>Choose allowed clients</h2>
+      <p>Members connect their own Library accounts. Installation owners manage access.</p>
+      {% if saved %}<p role="status">Allowed clients saved.</p>{% endif %}
+      <form method="post" action="/mcp/setup/clients" id="client-settings">
+        <label class="mcp-check"><input type="checkbox" name="chatgpt" {{ 'checked' if clients.chatgpt }}> ChatGPT</label>
+        <label class="mcp-check"><input type="checkbox" name="claude" {{ 'checked' if clients.claude }}> Claude</label>
+        <details {{ 'open' if clients.custom_id }}>
+          <summary>Another OAuth client</summary>
+          <p>Use the client’s public ID and exact HTTPS callback. The client must support OAuth with PKCE and a public client without a secret.</p>
+          <label for="custom-id">Client ID</label>
+          <input id="custom-id" name="custom_id" value="{{ clients.custom_id }}" maxlength="2048">
+          <label for="custom-redirect">HTTPS callback URL</label>
+          <input id="custom-redirect" name="custom_redirect" type="url" value="{{ clients.custom_redirect }}" maxlength="2048">
+        </details>
+        <p id="client-error" role="alert" hidden></p>
+        <button type="submit">Save allowed clients</button>
+      </form>
+    </section>
+    {% elif not issuer or not is_member %}
+    <section class="mcp-panel">
+      <h2>Connection unavailable</h2>
+      <p>{{ 'Ask your installation owner to configure remote MCP.' if is_member else 'Sign in with a Library member account to connect.' }}</p>
+    </section>
+    {% else %}
+    <section class="mcp-panel">
+      <h2>Copy your MCP server URL</h2>
+      <label for="mcp-url">Server URL</label>
+      <div class="copy-field">
+        <input id="mcp-url" value="{{ issuer }}/mcp" readonly>
+        <button type="button" data-copy="mcp-url">Copy</button>
+      </div>
+      <p>Choose an enabled AI client below, then sign in to Nodecast and approve your Library. Content returned by MCP is shared with that client.</p>
+      {% if clients.chatgpt %}
+      <details open>
+        <summary>ChatGPT</summary>
+        <p>Open Plugins → Add custom MCP server. Paste the server URL, choose OAuth, and select Client ID Metadata Document (CIMD) if prompted.</p>
+      </details>
+      {% endif %}
+      {% if clients.claude %}
+      <details>
+        <summary>Claude</summary>
+        <p>Open Connectors → Add custom connector. Paste the server URL, choose OAuth → Your own OAuth client, and enter this client ID. Leave the client secret blank.</p>
+        <label for="claude-id">Claude client ID</label>
+        <div class="copy-field">
+          <input id="claude-id" value="{{ claude_id }}" readonly>
+          <button type="button" data-copy="claude-id">Copy</button>
+        </div>
+      </details>
+      {% endif %}
+      {% if clients.custom_id %}
+      <details>
+        <summary>Another OAuth client</summary>
+        <p>Configure a remote MCP connection using Streamable HTTP and OAuth. Use the client ID registered by your installation owner.</p>
+        <label for="member-client-id">Client ID</label>
+        <div class="copy-field">
+          <input id="member-client-id" value="{{ clients.custom_id }}" readonly>
+          <button type="button" data-copy="member-client-id">Copy</button>
+        </div>
+      </details>
+      {% endif %}
+      {% if not (clients.chatgpt or clients.claude or clients.custom_id) %}<p>Ask your installation owner to enable an AI client.</p>{% endif %}
+    </section>
+    <section class="mcp-panel">
+      <h2>Test the connection</h2>
+      <p>Ask your AI client to save a sample note titled “MCP test” and return its capture ID. In a new conversation, ask it to open that note by ID and search for its title.</p>
+      <a href="{{ issuer }}/mcp/connections">Manage or revoke access</a>
+    </section>
     {% endif %}
+    <p id="copy-status" class="muted" role="status" aria-live="polite"></p>
   </main>
 </body>
 </html>

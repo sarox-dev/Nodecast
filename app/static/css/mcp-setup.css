@@ -1,29 +1,28 @@
-:root {
-  color-scheme: dark;
-  background: #101417;
-  color: #e7eded;
-  font: 16px/1.6 system-ui, sans-serif;
+.mcp-page {
+  max-width: 700px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 2rem;
+  font-size: .94rem;
+  line-height: 1.55;
 }
-body { margin: 0; }
-main { max-width: 700px; margin: auto; padding: 2rem 1.25rem 3rem; }
-h1 { margin: 1.2rem 0 0; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.15; }
-h2 { margin: 0 0 .45rem; font-size: 1.25rem; }
-p { margin: .55rem 0; }
-a { color: #8be0bf; text-underline-offset: .2em; }
-dl { margin: 1.5rem 0; border-top: 1px solid #344147; padding-top: .75rem; }
-dt { color: #afbec2; }
-dd { margin: 0 0 .5rem; }
-.steps { padding-left: 1.4rem; }
-.steps li { padding: 1.1rem .2rem; border-top: 1px solid #344147; }
-.steps li::marker { color: #8be0bf; font-weight: 650; }
-input, pre, blockquote {
-  box-sizing: border-box;
-  background: #192125;
-  color: inherit;
-  border: 1px solid #344147;
-  border-radius: 6px;
-  padding: .7rem .85rem;
-}
-input { display: block; width: 100%; font: inherit; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-blockquote { margin: .75rem 0; }
+.mcp-page h1 { margin: 1rem 0 .25rem; font-size: 1.55rem; }
+.mcp-page h2 { margin: 0 0 .5rem; font-size: 1.05rem; }
+.mcp-page a { color: var(--accent); text-underline-offset: .17em; }
+.mcp-page p { margin: .55rem 0; }
+.mcp-page .muted { color: var(--text-dim); }
+.mcp-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; margin: 1rem 0; }
+.mcp-panel details { border-top: 1px solid var(--border); padding: .6rem 0; }
+.mcp-panel summary { font-weight: 600; cursor: pointer; }
+.mcp-panel label { display: block; margin: .5rem 0 .25rem; font-weight: 500; }
+.mcp-panel .mcp-check { display: flex; align-items: center; gap: .55rem; }
+.mcp-panel :is(input:not([type="checkbox"]), textarea) { width: 100%; min-width: 0; padding: .5rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.mcp-panel button { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: .42rem .65rem; cursor: pointer; }
+.mcp-panel button[type="submit"] { margin-top: .6rem; }
+.mcp-panel :is(summary, button, input, textarea):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mcp-panel code { overflow-wrap: anywhere; }
+.copy-field { display: flex; align-items: start; gap: .5rem; }
+.mcp-panel button:disabled { opacity: .6; cursor: default; }
+@media (max-width: 520px) { .copy-field textarea { min-height: 7rem; } }
+.mcp-panel h1 { margin-top: 0; }
+.mcp-panel select { max-width: 100%; padding: .45rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; }
+.mcp-panel form > button + button { margin-left: .35rem; }

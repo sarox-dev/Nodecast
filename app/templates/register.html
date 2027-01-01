@@ -27,7 +27,16 @@
       .auth-link { text-align: center; margin-top: 1.2rem; font-size: 0.82rem; color: var(--text-dim); }
       .auth-link a { color: var(--accent); text-decoration: none; }
       .auth-link a:hover { text-decoration: underline; }
-      .setup-banner { background: var(--accent); color: #fff; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 1.5rem; text-align: center; font-size: 0.85rem; font-weight: 500; }
+
+      .auth-card:has(.mode-options) { max-width: 520px; }
+      .mode-options { border: 0; padding: 0; margin: 0 0 1.25rem; }
+      .mode-options legend { font-weight: 600; margin-bottom: .65rem; }
+      .auth-form .mode-option { display: grid; grid-template-columns: auto 1fr; gap: .55rem; padding: .8rem; border: 1px solid var(--border); border-radius: 8px; margin-bottom: .5rem; cursor: pointer; }
+      .auth-form .mode-option input { width: auto; margin: .25rem 0 0; align-self: start; accent-color: var(--accent); }
+      .mode-option strong { display: block; color: var(--text); font-size: .9rem; }
+      .mode-option:has(input:checked) { border-color: var(--accent); }
+      .setup-help { font-size: .82rem; color: var(--text-dim); }
+      @media (max-width: 480px) { .auth-page { padding: 1rem; } .auth-card { padding: 1.25rem; } }
     </style>
   </head>
   <body>
@@ -37,15 +46,25 @@
           <img src="/static/logo.png" alt="Nodecast" />
           <h1>Nodecast</h1>
           {% if no_users %}
-            <p>Create the installation owner</p>
+            <p>Set up your installation</p>
           {% else %}
             <p>Create a new account</p>
           {% endif %}
         </div>
-        {% if no_users %}
-          <div class="setup-banner">This account manages Nodecast. It will not contain a personal Library.</div>
-        {% endif %}
         <form class="auth-form" id="register-form">
+          {% if no_users %}
+          <fieldset class="mode-options">
+            <legend>Who will use Nodecast?</legend>
+            <label class="mode-option">
+              <input type="radio" name="account_mode" value="solo" required />
+              <span><strong>Only me, on this computer</strong>One account manages Nodecast and holds your Library. Open Nodecast on localhost.</span>
+            </label>
+            <label class="mode-option">
+              <input type="radio" name="account_mode" value="shared" required />
+              <span><strong>Multiple people or remote AI clients</strong>The installation owner manages access. Each Library has a separate member account.</span>
+            </label>
+          </fieldset>
+          {% endif %}
           <div class="auth-field">
             <label for="username">Username</label>
             <input id="username" type="text" placeholder="Choose a username" autocomplete="username" required />
@@ -58,10 +77,10 @@
           <div class="auth-field">
             <label for="setup-token">Installation setup code</label>
             <input id="setup-token" type="password" autocomplete="off" required />
-            <p>Use the code printed by the installer or stored in contents/.setup_token on your server.</p>
+            <p class="setup-help">Use the code printed by the installer. With Docker, run <code>docker compose exec app cat /app/contents/.setup_token</code> in the installation folder.</p>
           </div>
           {% endif %}
-          <div id="auth-error" class="auth-error"></div>
+          <div id="auth-error" class="auth-error" role="alert"></div>
           <button type="submit" class="auth-submit">Create account</button>
         </form>
         {% if not no_users %}
@@ -84,7 +103,7 @@
           const res = await fetch('/auth/register', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password, setup_token: document.getElementById('setup-token')?.value || '' }),
+            body: JSON.stringify({ username, password, setup_token: document.getElementById('setup-token')?.value || '', account_mode: new FormData(e.target).get('account_mode') }),
           });
           const data = await res.json();
           if (data.success) {

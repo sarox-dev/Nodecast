@@ -15,3 +15,7 @@ def setup_token():
 
 def valid_setup_token(value):
     return bool(value) and secrets.compare_digest(value, setup_token())
+
+
+def consume_setup_token():
+    (CONTENTS_DIR / ".setup_token").unlink(missing_ok=True)

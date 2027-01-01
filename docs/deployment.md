@@ -48,47 +48,22 @@ then verify the release archive and wait for the running health endpoint. Native
 services use `scripts/run-nodecast.py` to load `.env` without executing it as shell
 code.
 
-Runtime and access are separate choices. Docker and Native installations both ask
-for an account profile and a network profile:
+The installers ask whether to bind to this computer or a trusted LAN. The browser
+asks who will use Nodecast when the first account is created:
 
-- **Personal** permits one Library member plus the separate owner control account.
-- **Shared** permits multiple isolated member Libraries.
-- **This device only** binds to `127.0.0.1`.
-- **Trusted LAN** binds to `0.0.0.0` and requires the exact LAN IP address or
-  hostname used for `NODECAST_PUBLIC_ORIGIN`.
+- **Only me, on this computer** creates one account with installation controls and a Library. Keep the listener bound to loopback, normally `http://127.0.0.1:5000`. Remote MCP and additional accounts are disabled.
+- **Multiple people or remote AI clients** creates a separate installation owner. Create Library members from the admin panel. Each member signs in and approves access to their own Library.
 
-Re-running the installer is the interactive configuration path for changing these
-profiles. Switching an existing Shared installation to Personal requires removing
-extra member accounts first; Nodecast refuses to start Personal mode while multiple
-Library members remain. LAN mode does not modify the host firewall and must never be
-forwarded directly to the public internet.
+The first-run choice is saved with the installation. Existing installations retain
+their accounts and account policy. The legacy `NODECAST_ACCOUNT_MODE=personal`
+profile has an owner and one separate member.
 
-The first registered Nodecast account is the administrator. Only that account can see or change update settings. Automatic updates are always orchestrated by the host: systemd/launchd/cron on Linux or macOS and Task Scheduler on Windows. The application container is never given access to the Docker socket.
-
-For manual Docker deployment:
-
-```bash
-cp .env.example .env
-docker compose up -d --build
-docker compose logs -f app
-```
-
-The default URL is `http://localhost:5000`; change `APP_PORT` and
-`NODECAST_PUBLIC_ORIGIN` together in `.env` if needed. Compose binds only to
-`127.0.0.1` by default. To intentionally allow a trusted LAN, set
-`NODECAST_BIND_HOST=0.0.0.0` and set `NODECAST_PUBLIC_ORIGIN` to the exact LAN
-origin (for example `http://192.168.8.116:5000`). Do not expose that port to the
-public internet; use TLS and an access-controlled reverse proxy or VPN for remote
-access. Compose drops Linux capabilities, uses a read-only application filesystem and
-does not mount source code. The container runs as the host user configured by
-`NODECAST_UID` and `NODECAST_GID`. The interactive Docker installer detects those
-values and performs a one-time ownership adjustment for `contents/`, allowing
-SQLite journal and WAL files to be created without granting broad container
-capabilities. Persist and back up `contents/` and `.env`: they contain
-accounts, per-user knowledge databases, raw captures, the JWT secret and the
-encryption key used for AI credentials.
-
-Nodecast has no SearXNG, Redis, PostgreSQL, Celery, or cloud-sync dependency. For remote exposure, put TLS and access controls in front of the app; the default configuration is intended for a trusted local machine.
+For remote MCP, open **MCP connections** from installation settings. Choose
+Tailscale Funnel, Cloudflare Tunnel, or an HTTPS reverse proxy. Set the public
+HTTPS origin and secure cookies using the provided environment values, then
+restart Nodecast. Check OAuth discovery from outside your network and enable the
+clients members should see. Members open **MCP connections** from Library
+settings, copy the server URL, and authorize their own account.
 
 ## First-owner setup
 

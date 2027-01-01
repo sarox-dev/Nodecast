@@ -52,7 +52,7 @@ async def authorized_grant(request: Request) -> dict:
         grant = await run_in_threadpool(oauth.get_grant, supplied, issuer + "/mcp")
         if grant:
             return grant
-    raise HTTPException(401, "Authorize Nodecast in ChatGPT", headers={
+    raise HTTPException(401, "Authorize this MCP client in Nodecast", headers={
         **NO_CACHE,
         "WWW-Authenticate": f'Bearer resource_metadata="{issuer}/.well-known/oauth-protected-resource/mcp"',
     })

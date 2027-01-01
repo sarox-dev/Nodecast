@@ -162,20 +162,12 @@ if (Test-Path $markerPath) {
 }
 Done "Mode: $Mode | Directory: $InstallDir"
 
-Step "Choosing accounts and network access"
+Step "Choosing network access"
 $ExistingEnv = Join-Path $InstallDir ".env"
 $SavedPublicOrigin = Get-EnvValue $ExistingEnv "NODECAST_PUBLIC_ORIGIN"
 $AccountMode = $env:NODECAST_ACCOUNT_MODE
-if (-not $AccountMode) {
-    Write-Host ""
-    Write-Host "  1  Personal" -ForegroundColor Cyan -NoNewline; Write-Host "  one Library member plus the owner control account" -ForegroundColor DarkGray
-    Write-Host "  2  Shared" -ForegroundColor Cyan -NoNewline; Write-Host "    multiple independent member Libraries" -ForegroundColor DarkGray
-    Write-Host ""
-    $savedAccountMode = Get-EnvValue $ExistingEnv "NODECAST_ACCOUNT_MODE"
-    $accountDefault = if ($savedAccountMode -eq "shared" -or (-not $savedAccountMode -and (Test-Path (Join-Path $InstallDir "app\version.json")))) { "2" } else { "1" }
-    $accountChoice = Ask "Account setup [$accountDefault]" $accountDefault
-    $AccountMode = if ($accountChoice -eq "2") { "shared" } else { "personal" }
-}
+if (-not $AccountMode) { $AccountMode = Get-EnvValue $ExistingEnv "NODECAST_ACCOUNT_MODE" }
+if (-not $AccountMode) { $AccountMode = "shared" }
 if ($AccountMode -notin @("personal", "shared")) { Fail "NODECAST_ACCOUNT_MODE must be 'personal' or 'shared'." }
 
 $NetworkAccess = $env:NODECAST_NETWORK_ACCESS

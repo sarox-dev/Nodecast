@@ -32,6 +32,7 @@ class RegisterRequest(BaseModel):
     username: str
     password: str
     setup_token: str = ""
+    account_mode: str | None = None
 
 class LoginRequest(BaseModel):
     username: str
@@ -116,6 +117,13 @@ def register(req: RegisterRequest, response: Response, request: Request):
     # First user is admin
     is_admin = user_count() == 0
     if is_admin:
+        if req.account_mode not in {None, "solo", "shared"}:
+            raise HTTPException(422, "Choose a valid installation mode")
+        if req.account_mode == "solo" and (
+            request.url.hostname not in {"localhost", "127.0.0.1", "::1"}
+            or os.getenv("NODECAST_BIND_HOST", "127.0.0.1") not in {"127.0.0.1", "::1", "localhost"}
+        ):
+            raise HTTPException(400, "Open Nodecast on localhost with a loopback-only bind to set up a single account")
         from app.services.setup_security import valid_setup_token
         if not valid_setup_token(req.setup_token):
             raise HTTPException(403, "Enter the setup code from contents/.setup_token on the server")
@@ -135,13 +143,14 @@ def register(req: RegisterRequest, response: Response, request: Request):
         raise HTTPException(403, "Registration is closed. Contact your admin.")
 
     try:
-        user_id = create_registered_user(username, hash_password(req.password), owner=is_admin)
+        user_id = create_registered_user(username, hash_password(req.password), owner=is_admin,
+                                         account_mode=req.account_mode if is_admin else None)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
     if is_admin:
-        from app.core.security import CONTENTS_DIR
-        (CONTENTS_DIR / ".setup_token").unlink(missing_ok=True)
-    else:
+        from app.services.setup_security import consume_setup_token
+        consume_setup_token()
+    if not is_admin or req.account_mode == "solo":
         init_user_db(user_id)
 
     start_web_session(response, user_id, request.cookies.get(COOKIE_NAME, ""), request.headers.get("user-agent", ""))

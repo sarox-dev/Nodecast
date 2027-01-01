@@ -18,7 +18,8 @@
         </div>
         <nav class="settings-category-nav" aria-label="Settings categories">
           <ul id="settings-categories" class="settings-category-list"></ul>
-          <a href="/mcp/setup">Connect ChatGPT</a>
+          {% if can_manage_installation %}<a href="/admin">Installation settings</a>{% endif %}
+          <a href="/mcp/setup">MCP connections</a>
         </nav>
       </aside>
       <section class="settings-main">

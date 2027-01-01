@@ -38,7 +38,10 @@ def startup():
         from app.services.setup_security import setup_token
         setup_token()
     from app.services.database import get_account_mode, get_global_setting, member_count, set_global_setting
-    if get_account_mode() == "personal" and member_count() > 1:
+    mode = get_account_mode()
+    if mode == "solo" and os.getenv("NODECAST_BIND_HOST", "127.0.0.1") not in {"127.0.0.1", "::1", "localhost"}:
+        raise RuntimeError("Single-account installations must bind to loopback")
+    if mode == "personal" and member_count() > 1:
         raise RuntimeError(
             "NODECAST_ACCOUNT_MODE=personal cannot start with more than one Library member; "
             "remove extra members before switching from shared mode"
@@ -104,8 +107,8 @@ def login_page(request: Request):
 @app.get("/register")
 def register_page(request: Request):
     no_users = user_count() == 0
-    from app.services.database import get_registration_setting
-    if not no_users and not get_registration_setting():
+    from app.services.database import get_account_mode, get_registration_setting
+    if not no_users and (get_account_mode() == "solo" or not get_registration_setting()):
         return RedirectResponse(url="/login")
     return templates.TemplateResponse(request, "register.html", {"no_users": no_users})
 
@@ -121,7 +124,7 @@ async def recovery_setup_page(request: Request):
     user = ctx.get("user")
     if not user: return RedirectResponse(url="/login")
     if user.get("role") != "owner": return RedirectResponse(url="/")
-    if user.get("recovery_setup_complete"): return RedirectResponse(url="/admin")
+    if user.get("recovery_setup_complete"): return RedirectResponse(url="/")
     return templates.TemplateResponse(request, "recovery_setup.html", ctx)
 
 
@@ -148,8 +151,12 @@ async def home(request: Request):
     user = ctx.get("user")
     if not user:
         return RedirectResponse(url="/login")
-    if user.get("role") in {"owner", "moderator"}:
-        return RedirectResponse(url="/recovery/setup" if user.get("role") == "owner" and not user.get("recovery_setup_complete") else "/admin")
+    from app.services.database import has_library
+    if user.get("role") == "owner" and not user.get("recovery_setup_complete"):
+        return RedirectResponse(url="/recovery/setup")
+    if not has_library(user):
+        return RedirectResponse(url="/admin")
+    ctx["can_manage_installation"] = user.get("role") == "owner"
     return templates.TemplateResponse(request, "index.html", ctx)
 
 

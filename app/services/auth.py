@@ -9,7 +9,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from app.core.security import JWT_SECRET, JWT_ALGORITHM, JWT_EXPIRY_HOURS
 from app.services.database import (
     add_web_session_account, create_web_session, get_user_by_id,
-    get_web_session_user, web_session_binding_matches, rotate_web_session,
+    get_web_session_user, web_session_binding_matches, rotate_web_session, has_library,
 )
 
 # ─── Password ─────────────────────────────────────────────────────
@@ -143,7 +143,7 @@ async def get_current_user(
 
 async def get_member_user(current_user: dict = Depends(get_current_user)) -> dict:
     account = get_user_by_id(current_user["user_id"])
-    if not account or account.get("role") != "member" or account.get("disabled"):
+    if not has_library(account):
         raise HTTPException(status_code=403, detail="A member account is required")
     return current_user
 
@@ -156,7 +156,7 @@ async def get_capture_user(
         user = await get_user_from_bearer(credentials, {"user", "extension"})
         if user:
             account = get_user_by_id(user["user_id"])
-            if account and account.get("role") == "member" and not account.get("disabled"):
+            if has_library(account):
                 channel = "browser_extension" if user["scope"] == "extension" else "capture_api"
                 return {**user, "save_channel": channel}
             raise HTTPException(status_code=403, detail="A member account is required")
@@ -164,7 +164,7 @@ async def get_capture_user(
     user = await get_user_from_cookie(request)
     if user:
         account = get_user_by_id(user["user_id"])
-        if account and account.get("role") == "member" and not account.get("disabled"):
+        if has_library(account):
             return {**user, "save_channel": "web_app"}
         raise HTTPException(status_code=403, detail="A member account is required")
     raise HTTPException(status_code=401, detail="Not authenticated")

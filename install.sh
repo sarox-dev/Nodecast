@@ -140,22 +140,14 @@ PREVIOUS_MODE=""
 if [[ -f "$INSTALL_DIR/.nodecast-install" ]]; then PREVIOUS_MODE="$(sed -n 's/^mode=//p' "$INSTALL_DIR/.nodecast-install" | head -1)"; fi
 ok "Mode: $MODE · Directory: $INSTALL_DIR"
 
-step "Choosing accounts and network access"
+step "Choosing network access"
 CURRENT_ACCOUNT_MODE=""; CURRENT_BIND=""; current_origin=""
 if [[ -f "$INSTALL_DIR/.env" ]]; then
   CURRENT_ACCOUNT_MODE="$(sed -n 's/^NODECAST_ACCOUNT_MODE=//p' "$INSTALL_DIR/.env" | tail -1)"
   CURRENT_BIND="$(sed -n 's/^NODECAST_BIND_HOST=//p' "$INSTALL_DIR/.env" | tail -1)"
   current_origin="$(sed -n 's/^NODECAST_PUBLIC_ORIGIN=//p' "$INSTALL_DIR/.env" | tail -1)"
 fi
-ACCOUNT_MODE="${NODECAST_ACCOUNT_MODE:-}"
-if [[ -z "$ACCOUNT_MODE" ]]; then
-  printf "\n  ${BLUE}${BOLD}1  Personal${RESET}  ${DIM}one Library member plus the owner control account${RESET}\n"
-  printf "  ${CYAN}${BOLD}2  Shared${RESET}    ${DIM}multiple independent member Libraries${RESET}\n\n"
-  account_default="1"
-  [[ "$CURRENT_ACCOUNT_MODE" == "shared" || ( -z "$CURRENT_ACCOUNT_MODE" && -f "$INSTALL_DIR/app/version.json" ) ]] && account_default="2"
-  account_choice="$(ask "Account setup [$account_default]: " "$account_default")"
-  [[ "$account_choice" == "2" ]] && ACCOUNT_MODE="shared" || ACCOUNT_MODE="personal"
-fi
+ACCOUNT_MODE="${NODECAST_ACCOUNT_MODE:-${CURRENT_ACCOUNT_MODE:-shared}}"
 [[ "$ACCOUNT_MODE" == "personal" || "$ACCOUNT_MODE" == "shared" ]] || fail "NODECAST_ACCOUNT_MODE must be 'personal' or 'shared'."
 
 NETWORK_ACCESS="${NODECAST_NETWORK_ACCESS:-}"

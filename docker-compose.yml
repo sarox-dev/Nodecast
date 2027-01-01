@@ -24,6 +24,7 @@ services:
     environment:
       - APP_HOST=${APP_HOST}
       - APP_PORT=${APP_PORT}
+      - NODECAST_BIND_HOST=${NODECAST_BIND_HOST:-127.0.0.1}
       - AUTO_UPDATE_DEFAULT=${AUTO_UPDATE_DEFAULT:-false}
       - NODECAST_INSTALL_MODE=docker
       - PYTHONDONTWRITEBYTECODE=1
