@@ -8,7 +8,7 @@ import secrets
 import time
 from urllib.parse import urlsplit
 
-from app.services.database import get_account_mode, get_users_db
+from app.services.database import get_users_db, has_library
 
 
 CHATGPT_CLIENT = "https://chatgpt.com/oauth/client.json"
@@ -24,10 +24,17 @@ def client_settings(db=None):
     if db is None:
         with closing(get_users_db()) as connection:
             return client_settings(connection)
-    row = db.execute("SELECT value FROM global_settings WHERE key='mcp_clients'").fetchone()
-    return json.loads(row["value"]) if row else {
+    stored = dict(db.execute("SELECT key,value FROM global_settings WHERE key IN ('mcp_clients','mcp_audience','account_mode')").fetchall())
+    settings = json.loads(stored["mcp_clients"]) if "mcp_clients" in stored else {
         "chatgpt": True, "claude": False, "custom_id": "", "custom_redirect": "",
     }
+    default_audience = "owner" if stored.get("account_mode") == "solo" else "everyone"
+    settings["audience"] = stored.get("mcp_audience", default_audience)
+    return settings
+
+
+def can_connect(account, settings):
+    return has_library(account) and (account["role"] == "owner" or settings["audience"] == "everyone")
 
 
 def clients(settings=None):
@@ -46,19 +53,23 @@ def save_client_settings(settings):
     with write_grant() as db:
         previous = clients(client_settings(db))
         current = clients(settings)
+        audience = settings["audience"]
+        if audience == "owner":
+            db.execute("DELETE FROM mcp_oauth_codes WHERE user_id IN (SELECT id FROM users WHERE role != 'owner')")
+            db.execute("DELETE FROM mcp_oauth_grants WHERE user_id IN (SELECT id FROM users WHERE role != 'owner')")
+        db.execute("""INSERT INTO global_settings(key,value) VALUES ('mcp_audience',?)
+                      ON CONFLICT(key) DO UPDATE SET value=excluded.value""", (audience,))
         for client_id, registration in previous.items():
             if current.get(client_id) != registration:
                 db.execute("DELETE FROM mcp_oauth_codes WHERE client_id=?", (client_id,))
                 db.execute("DELETE FROM mcp_oauth_grants WHERE client_id=?", (client_id,))
         db.execute("""INSERT INTO global_settings(key,value) VALUES ('mcp_clients',?)
-                      ON CONFLICT(key) DO UPDATE SET value=excluded.value""", (json.dumps(settings),))
+                      ON CONFLICT(key) DO UPDATE SET value=excluded.value""", (json.dumps({key: value for key, value in settings.items() if key != "audience"}),))
 
 
 def issuer() -> str:
     value = os.getenv("NODECAST_PUBLIC_ORIGIN", "").rstrip("/")
     if os.getenv("NODECAST_MCP_OAUTH_ENABLED", "").lower() != "true":
-        return ""
-    if get_account_mode() == "solo":
         return ""
     parsed = urlsplit(value)
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
@@ -81,14 +92,16 @@ def issue_code(*, user_id, client_id, resource, redirect_uri, challenge, scope):
     code = secrets.token_urlsafe(32)
     now = int(time.time())
     with write_grant() as db:
-        client = clients(client_settings(db)).get(client_id)
-        if not client or client[1] != redirect_uri:
+        settings = client_settings(db)
+        client = clients(settings).get(client_id)
+        user = db.execute("SELECT role, disabled FROM users WHERE id=?", (user_id,)).fetchone()
+        if not client or client[1] != redirect_uri or not can_connect(dict(user) if user else None, settings):
             return None
         db.execute("DELETE FROM mcp_oauth_codes WHERE expires_at <= ?", (now,))
         inserted = db.execute("""INSERT INTO mcp_oauth_codes
             (code_hash, user_id, token_version, client_id, resource, redirect_uri, challenge, scope, expires_at)
             SELECT ?, id, token_version, ?, ?, ?, ?, ?, ? FROM users
-            WHERE id=? AND role='member' AND disabled=0""",
+            WHERE id=?""",
             (digest(code), client_id, resource, redirect_uri, challenge, scope, now + 300, user_id))
     return code if inserted.rowcount == 1 else None
 
@@ -98,7 +111,8 @@ def exchange(*, grant_type, client_id, resource, secret, verifier="", redirect_u
     access = secrets.token_urlsafe(32)
     refresh = secrets.token_urlsafe(32)
     with write_grant() as db:
-        if client_id not in clients(client_settings(db)):
+        settings = client_settings(db)
+        if client_id not in clients(settings):
             return None
         if grant_type == "authorization_code":
             row = db.execute("""SELECT * FROM mcp_oauth_codes
@@ -114,7 +128,7 @@ def exchange(*, grant_type, client_id, resource, secret, verifier="", redirect_u
             if not row:
                 return None
         user = db.execute("SELECT role, disabled, token_version FROM users WHERE id=?", (row["user_id"],)).fetchone()
-        if not user or user["role"] != "member" or user["disabled"] or user["token_version"] != row["token_version"]:
+        if not user or not can_connect(dict(user), settings) or user["token_version"] != row["token_version"]:
             return None
         granted = set(row["scope"].split())
         requested = set(scope.split()) if scope else granted
@@ -137,11 +151,12 @@ def exchange(*, grant_type, client_id, resource, secret, verifier="", redirect_u
 
 def get_grant(access_token: str, resource: str):
     with closing(get_users_db()) as db:
-        row = db.execute("""SELECT g.user_id, g.scope, g.client_id FROM mcp_oauth_grants g JOIN users u ON g.user_id=u.id
+        row = db.execute("""SELECT g.user_id, g.scope, g.client_id, u.role, u.disabled FROM mcp_oauth_grants g JOIN users u ON g.user_id=u.id
             WHERE g.access_hash=? AND g.resource=? AND g.access_expires_at>?
-            AND u.role='member' AND u.disabled=0 AND u.token_version=g.token_version""",
+            AND u.token_version=g.token_version""",
             (digest(access_token), resource, int(time.time()))).fetchone()
-        if row and row["client_id"] in clients(client_settings(db)):
+        settings = client_settings(db)
+        if row and can_connect(dict(row), settings) and row["client_id"] in clients(settings):
             return {"user_id": row["user_id"], "scope": row["scope"]}
     return None
 

@@ -15,7 +15,6 @@ def accounts(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "USERS_DB_PATH", tmp_path / "users.db")
     monkeypatch.setattr(database, "USERS_DATA_DIR", tmp_path / "users")
     monkeypatch.setattr(setup_security, "CONTENTS_DIR", tmp_path)
-    monkeypatch.setenv("NODECAST_ACCOUNT_MODE", "personal")
     return tmp_path
 
 
@@ -31,13 +30,13 @@ def test_owner_requires_setup_secret_over_lan(accounts):
         assert client.get("/auth/me").status_code == 200
 
 
-def test_personal_registration_is_atomic(accounts):
+def test_duplicate_member_registration_is_atomic(accounts):
     database.create_user_in_db("owner", "hash", role="owner")
     database.set_registration_setting(True)
 
-    def register(index):
+    def register(_index):
         try:
-            return database.create_registered_user(f"member-{index}", "hash", owner=False)
+            return database.create_registered_user("new-member", "hash", owner=False)
         except ValueError:
             return None
 

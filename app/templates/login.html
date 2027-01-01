@@ -101,7 +101,7 @@
               if (!account.active) {
                 const result = await fetch('/auth/switch-account', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({user_id:account.id}) });
                 if (!result.ok) throw new Error('Could not switch account.');
-                if (account.role === 'member') { try { await window.nodecastExtension?.restoreConnection?.(); } catch {} }
+                if (['owner', 'member'].includes(account.role)) { try { await window.nodecastExtension?.restoreConnection?.(); } catch {} }
               }
               window.location.href = mcpReturnPath() || '/';
             } catch (error) {

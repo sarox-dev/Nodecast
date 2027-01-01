@@ -144,7 +144,7 @@ async def get_current_user(
 async def get_member_user(current_user: dict = Depends(get_current_user)) -> dict:
     account = get_user_by_id(current_user["user_id"])
     if not has_library(account):
-        raise HTTPException(status_code=403, detail="A member account is required")
+        raise HTTPException(status_code=403, detail="A Library account is required")
     return current_user
 
 
@@ -159,14 +159,14 @@ async def get_capture_user(
             if has_library(account):
                 channel = "browser_extension" if user["scope"] == "extension" else "capture_api"
                 return {**user, "save_channel": channel}
-            raise HTTPException(status_code=403, detail="A member account is required")
+            raise HTTPException(status_code=403, detail="A Library account is required")
         raise HTTPException(status_code=401, detail="Not authenticated")
     user = await get_user_from_cookie(request)
     if user:
         account = get_user_by_id(user["user_id"])
         if has_library(account):
             return {**user, "save_channel": "web_app"}
-        raise HTTPException(status_code=403, detail="A member account is required")
+        raise HTTPException(status_code=403, detail="A Library account is required")
     raise HTTPException(status_code=401, detail="Not authenticated")
 
 async def get_optional_user(

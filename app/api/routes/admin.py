@@ -10,7 +10,6 @@ from app.services.auth import get_current_user, hash_password, password_is_suppo
 from app.services.database import (
     create_user_in_db, delete_user, get_all_users, get_global_setting, get_user_by_id,
     get_users_db, init_user_db, list_ai_assignments, set_global_setting,
-    get_account_mode, member_count,
 )
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -69,7 +68,7 @@ def overview(current_user: dict = Depends(get_current_user)):
         pending = db.execute("SELECT COUNT(*) c FROM password_reset_requests WHERE status='pending' AND expires_at>?", (now,)).fetchone()["c"]
         sessions = db.execute("SELECT COUNT(*) c FROM web_sessions WHERE expires_at>?", (now,)).fetchone()["c"]
     finally: db.close()
-    return {"role": actor["role"], "users": len(get_all_users()), "pending_resets": pending, "active_sessions": sessions, "open_registration": get_global_setting("open_registration", "false") == "true", "account_mode": get_account_mode()}
+    return {"role": actor["role"], "users": len(get_all_users()), "pending_resets": pending, "active_sessions": sessions, "open_registration": get_global_setting("open_registration", "false") == "true"}
 
 
 @router.get("/users")
@@ -97,11 +96,6 @@ def users(current_user: dict = Depends(get_current_user)):
 def create_account(req: CreateAccountRequest, current_user: dict = Depends(get_current_user)):
     actor = _actor(current_user)
     role = req.role if req.role in {"member", "moderator"} else "member"
-    mode = get_account_mode()
-    if mode == "solo":
-        raise HTTPException(409, "This installation has a single account")
-    if mode == "personal" and (role != "member" or member_count() >= 1):
-        raise HTTPException(409, "Personal installations allow one Library member; change the setup to Shared first")
     if role == "moderator" and actor["role"] != "owner": raise HTTPException(403, "Only the owner can create moderators")
     username = req.username.strip().lower()
     if len(username) < 2: raise HTTPException(400, "Username must be at least 2 characters")
@@ -111,7 +105,7 @@ def create_account(req: CreateAccountRequest, current_user: dict = Depends(get_c
         if db.execute("SELECT 1 FROM users WHERE LOWER(username)=LOWER(?)", (username,)).fetchone(): raise HTTPException(409, "Username already exists")
     finally: db.close()
     try:
-        uid = create_user_in_db(username, hash_password(req.password), role=role, enforce_profile=True)
+        uid = create_user_in_db(username, hash_password(req.password), role=role)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
     init_user_db(uid)

@@ -55,7 +55,6 @@ def test_installers_offer_both_modes_and_verify_health():
         assert "Native Python" in script
         assert "docker" in script
         assert "host" in script
-        assert "NODECAST_ACCOUNT_MODE" in script
         assert "NODECAST_NETWORK_ACCESS" in script
         assert "/api/server/health" in script
         assert "run-nodecast.py" in script

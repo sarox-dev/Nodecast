@@ -48,22 +48,19 @@ then verify the release archive and wait for the running health endpoint. Native
 services use `scripts/run-nodecast.py` to load `.env` without executing it as shell
 code.
 
-The installers ask whether to bind to this computer or a trusted LAN. The browser
-asks who will use Nodecast when the first account is created:
-
-- **Only me, on this computer** creates one account with installation controls and a Library. Keep the listener bound to loopback, normally `http://127.0.0.1:5000`. Remote MCP and additional accounts are disabled.
-- **Multiple people or remote AI clients** creates a separate installation owner. Create Library members from the admin panel. Each member signs in and approves access to their own Library.
-
-The first-run choice is saved with the installation. Existing installations retain
-their accounts and account policy. The legacy `NODECAST_ACCOUNT_MODE=personal`
-profile has an owner and one separate member.
+The installers ask whether to bind to this computer or a trusted LAN.
+On first launch, create the installation owner. This account has its own Library
+and can manage the installation. A personal installation can stay on loopback,
+normally `http://127.0.0.1:5000`. Add accounts later in **Installation settings → Accounts**.
+Each member has a separate Library.
 
 For remote MCP, open **MCP connections** from installation settings. Choose
 Tailscale Funnel, Cloudflare Tunnel, or an HTTPS reverse proxy. Set the public
 HTTPS origin and secure cookies using the provided environment values, then
-restart Nodecast. Check OAuth discovery from outside your network and enable the
-clients members should see. Members open **MCP connections** from Library
-settings, copy the server URL, and authorize their own account.
+restart Nodecast. Check OAuth discovery from outside your network and enable your
+AI clients. New installations permit MCP for the owner by default. Choose
+**Owner and all Library members** to let members connect their own accounts.
+Switching back to owner-only access revokes the existing member grants.
 
 ## First-owner setup
 

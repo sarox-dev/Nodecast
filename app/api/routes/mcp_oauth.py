@@ -10,7 +10,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 
 from app.services.auth import get_user_from_cookie
-from app.services.database import get_account_mode, get_user_by_id, list_web_session_accounts
+from app.services.database import get_user_by_id, list_web_session_accounts
 from app.services import mcp_oauth as oauth
 
 
@@ -89,7 +89,8 @@ async def eligible_accounts(request):
     else:
         account = await run_in_threadpool(get_user_by_id, principal["user_id"])
         accounts = [account] if account else []
-    return [account for account in accounts if account["role"] == "member" and not account.get("disabled")]
+    settings = await run_in_threadpool(oauth.client_settings)
+    return [account for account in accounts if oauth.can_connect(account, settings)]
 
 
 def page(title, content):
@@ -119,7 +120,7 @@ async def authorize(request: Request):
         next_path = "/mcp/oauth/authorize?" + urlencode(params)
         href = escape("/login?" + urlencode({"mcp_return": next_path}), quote=True)
         return page("Connect to Nodecast",
-                    f'<p>Sign in with the Library account you want to connect.</p><a href="{href}">Sign in</a>')
+                    f'<p>Sign in with an account allowed to connect its Library.</p><a href="{href}">Sign in</a>')
     client = escape(oauth.clients().get(params["client_id"], ("MCP client", ""))[0])
     options = "".join(
         f'<option value="{escape(account["id"], quote=True)}">{escape(account["username"])}</option>'
@@ -214,12 +215,11 @@ async def setup(request: Request):
     if not account or account.get("disabled"):
         raise HTTPException(403, "Nodecast account is unavailable", headers=NO_CACHE)
     issuer = await run_in_threadpool(oauth.issuer)
-    mode = await run_in_threadpool(get_account_mode)
     settings = await run_in_threadpool(oauth.client_settings)
     return templates.TemplateResponse(
         request, "mcp_setup.html",
-        {"username": account["username"], "is_member": account["role"] == "member",
-         "is_owner": account["role"] == "owner", "mode": mode, "clients": settings,
+        {"username": account["username"], "can_connect": oauth.can_connect(account, settings),
+         "is_owner": account["role"] == "owner", "clients": settings,
          "saved": request.query_params.get("saved") == "1", "claude_id": oauth.CLAUDE_CLIENT,
          "issuer": issuer, "port": os.getenv("APP_PORT", "5000")},
         headers={**NO_CACHE, "Content-Security-Policy": "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'",
@@ -233,16 +233,16 @@ async def save_clients(request: Request):
     account = await run_in_threadpool(get_user_by_id, principal["user_id"]) if principal else None
     if not account or account["role"] != "owner" or account.get("disabled") or not account["recovery_setup_complete"]:
         raise HTTPException(403, "Installation owner permission required", headers=NO_CACHE)
-    if await run_in_threadpool(get_account_mode) == "solo":
-        raise HTTPException(403, "Remote MCP is disabled for this installation", headers=NO_CACHE)
     origin = request.headers.get("origin")
     loopback = request.url.hostname in {"localhost", "127.0.0.1", "::1"}
     if not origin or (origin != oauth.issuer() and not (loopback and origin == str(request.base_url).rstrip("/"))):
         raise HTTPException(403, "Invalid settings origin", headers=NO_CACHE)
     async with request.form() as form:
-        custom = fields(form, ("custom_id", "custom_redirect"))
+        custom = fields(form, ("custom_id", "custom_redirect", "audience"))
         settings = {"chatgpt": form.get("chatgpt") == "on", "claude": form.get("claude") == "on",
                     **{key: value.strip() for key, value in custom.items()}}
+    if settings["audience"] not in {"owner", "everyone"}:
+        raise HTTPException(422, "Choose who can connect to MCP", headers=NO_CACHE)
     client_id, redirect = settings["custom_id"], settings["custom_redirect"]
     if client_id or redirect:
         try:

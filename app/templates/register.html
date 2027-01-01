@@ -28,13 +28,6 @@
       .auth-link a { color: var(--accent); text-decoration: none; }
       .auth-link a:hover { text-decoration: underline; }
 
-      .auth-card:has(.mode-options) { max-width: 520px; }
-      .mode-options { border: 0; padding: 0; margin: 0 0 1.25rem; }
-      .mode-options legend { font-weight: 600; margin-bottom: .65rem; }
-      .auth-form .mode-option { display: grid; grid-template-columns: auto 1fr; gap: .55rem; padding: .8rem; border: 1px solid var(--border); border-radius: 8px; margin-bottom: .5rem; cursor: pointer; }
-      .auth-form .mode-option input { width: auto; margin: .25rem 0 0; align-self: start; accent-color: var(--accent); }
-      .mode-option strong { display: block; color: var(--text); font-size: .9rem; }
-      .mode-option:has(input:checked) { border-color: var(--accent); }
       .setup-help { font-size: .82rem; color: var(--text-dim); }
       @media (max-width: 480px) { .auth-page { padding: 1rem; } .auth-card { padding: 1.25rem; } }
     </style>
@@ -46,25 +39,13 @@
           <img src="/static/logo.png" alt="Nodecast" />
           <h1>Nodecast</h1>
           {% if no_users %}
-            <p>Set up your installation</p>
+            <p>Create your owner account</p>
           {% else %}
             <p>Create a new account</p>
           {% endif %}
         </div>
         <form class="auth-form" id="register-form">
-          {% if no_users %}
-          <fieldset class="mode-options">
-            <legend>Who will use Nodecast?</legend>
-            <label class="mode-option">
-              <input type="radio" name="account_mode" value="solo" required />
-              <span><strong>Only me, on this computer</strong>One account manages Nodecast and holds your Library. Open Nodecast on localhost.</span>
-            </label>
-            <label class="mode-option">
-              <input type="radio" name="account_mode" value="shared" required />
-              <span><strong>Multiple people or remote AI clients</strong>The installation owner manages access. Each Library has a separate member account.</span>
-            </label>
-          </fieldset>
-          {% endif %}
+          {% if no_users %}<p class="setup-help">This account has its own Library and manages the installation. You can add other accounts later in Installation settings.</p>{% endif %}
           <div class="auth-field">
             <label for="username">Username</label>
             <input id="username" type="text" placeholder="Choose a username" autocomplete="username" required />
@@ -103,7 +84,7 @@
           const res = await fetch('/auth/register', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password, setup_token: document.getElementById('setup-token')?.value || '', account_mode: new FormData(e.target).get('account_mode') }),
+            body: JSON.stringify({ username, password, setup_token: document.getElementById('setup-token')?.value || '' }),
           });
           const data = await res.json();
           if (data.success) {

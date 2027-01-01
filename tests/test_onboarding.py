@@ -5,7 +5,7 @@ from app.services import database
 from app.services.auth import hash_password
 
 
-def test_tour_preference_requires_member_and_is_account_scoped(tmp_path, monkeypatch):
+def test_tour_preference_requires_library_and_is_account_scoped(tmp_path, monkeypatch):
     monkeypatch.setattr(database, "USERS_DB_PATH", tmp_path / "users.db")
     monkeypatch.setattr(database, "USERS_DATA_DIR", tmp_path / "users")
     password = "Synthetic-tour-passphrase-29"
@@ -17,8 +17,8 @@ def test_tour_preference_requires_member_and_is_account_scoped(tmp_path, monkeyp
         clients.append(client)
     first, second, owner = clients
     assert TestClient(app).get("/api/onboarding").status_code == 401
-    assert owner.get("/api/onboarding").status_code == 403
-    assert owner.put("/api/onboarding", json={"dismissed": True}).status_code == 403
+    assert owner.get("/api/onboarding").json() == {"dismissed": False}
+    assert owner.put("/api/onboarding", json={"dismissed": True}).json() == {"dismissed": True}
     assert first.get("/api/onboarding").json() == {"dismissed": False}
     assert first.put("/api/onboarding", json={"dismissed": True}).json() == {"dismissed": True}
     assert first.get("/api/onboarding").json() == {"dismissed": True}

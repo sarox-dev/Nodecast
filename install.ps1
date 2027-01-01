@@ -165,10 +165,6 @@ Done "Mode: $Mode | Directory: $InstallDir"
 Step "Choosing network access"
 $ExistingEnv = Join-Path $InstallDir ".env"
 $SavedPublicOrigin = Get-EnvValue $ExistingEnv "NODECAST_PUBLIC_ORIGIN"
-$AccountMode = $env:NODECAST_ACCOUNT_MODE
-if (-not $AccountMode) { $AccountMode = Get-EnvValue $ExistingEnv "NODECAST_ACCOUNT_MODE" }
-if (-not $AccountMode) { $AccountMode = "shared" }
-if ($AccountMode -notin @("personal", "shared")) { Fail "NODECAST_ACCOUNT_MODE must be 'personal' or 'shared'." }
 
 $NetworkAccess = $env:NODECAST_NETWORK_ACCESS
 if (-not $NetworkAccess) {
@@ -193,7 +189,7 @@ if ($NetworkAccess -eq "lan") {
     if ($LanHost -notmatch '^[A-Za-z0-9.-]+$') { Fail "Enter a valid LAN IPv4 address or hostname without http:// or a port." }
     Warn "LAN mode trusts your local network. Do not expose this port directly to the internet."
 }
-Done "Accounts: $AccountMode | Network: $NetworkAccess"
+Done "Network: $NetworkAccess"
 
 Step "Downloading the latest verified release"
 $headers = @{ Accept = "application/vnd.github+json"; "User-Agent" = "Nodecast-Installer" }
@@ -242,7 +238,6 @@ $EnvFile = Join-Path $InstallDir ".env"
 if (-not (Test-Path $EnvFile)) { Copy-Item (Join-Path $InstallDir ".env.example") $EnvFile }
 $lines = @(Get-Content $EnvFile | Where-Object { $_ -notmatch '^(AUTO_UPDATE_DEFAULT|NODECAST_ACCOUNT_MODE|NODECAST_BIND_HOST|NODECAST_PUBLIC_ORIGIN)=' })
 $lines += "AUTO_UPDATE_DEFAULT=$AutoUpdate"
-$lines += "NODECAST_ACCOUNT_MODE=$AccountMode"
 $bindLine = if ($NetworkAccess -eq "lan") { "NODECAST_BIND_HOST=0.0.0.0" } else { "NODECAST_BIND_HOST=127.0.0.1" }
 $lines += $bindLine
 $lines | Set-Content $EnvFile -Encoding utf8
@@ -312,7 +307,6 @@ Write-Host ""
 Write-Host "Nodecast $tag is ready." -ForegroundColor Green
 Write-Host "--------------------------------------------" -ForegroundColor DarkGray
 Write-Host "  Mode       $Mode"
-Write-Host "  Accounts   $AccountMode"
 Write-Host "  Access     $NetworkAccess"
 Write-Host "  Address    " -NoNewline; Write-Host "http://localhost:$AppPort" -ForegroundColor Cyan
 Write-Host "  Directory  $InstallDir"

@@ -14,12 +14,7 @@
     <a href="{{ '/admin' if is_owner else '/' }}">← {{ 'Installation settings' if is_owner else 'Library' }}</a>
     <h1>MCP connections</h1>
     <p class="muted">Signed in as {{ username }}</p>
-    {% if mode == 'solo' %}
-    <section class="mcp-panel">
-      <h2>This installation is local</h2>
-      <p>Your Library is available on this computer. Remote MCP connections require a shared installation.</p>
-    </section>
-    {% elif is_owner %}
+    {% if is_owner %}
     <section class="mcp-panel">
       <h2>Make Nodecast reachable</h2>
       <p>Choose an HTTPS option. Forward requests to <code>http://127.0.0.1:{{ port }}</code> when the proxy runs on this server. Keep the Nodecast port bound to loopback.</p>
@@ -52,9 +47,15 @@ COOKIE_SECURE=true</textarea>
     </section>
     <section class="mcp-panel">
       <h2>Choose allowed clients</h2>
-      <p>Members connect their own Library accounts. Installation owners manage access.</p>
-      {% if saved %}<p role="status">Allowed clients saved.</p>{% endif %}
+      <p>Each account authorizes access to its own Library.</p>
+      {% if saved %}<p role="status">MCP settings saved.</p>{% endif %}
       <form method="post" action="/mcp/setup/clients" id="client-settings">
+        <label for="mcp-audience">Who can connect?</label>
+        <select id="mcp-audience" name="audience">
+          <option value="owner" {{ 'selected' if clients.audience == 'owner' }}>Only the owner</option>
+          <option value="everyone" {{ 'selected' if clients.audience == 'everyone' }}>Owner and all Library members</option>
+        </select>
+        <p class="muted">Switching to owner-only access disconnects members' existing MCP connections.</p>
         <label class="mcp-check"><input type="checkbox" name="chatgpt" {{ 'checked' if clients.chatgpt }}> ChatGPT</label>
         <label class="mcp-check"><input type="checkbox" name="claude" {{ 'checked' if clients.claude }}> Claude</label>
         <details {{ 'open' if clients.custom_id }}>
@@ -66,13 +67,15 @@ COOKIE_SECURE=true</textarea>
           <input id="custom-redirect" name="custom_redirect" type="url" value="{{ clients.custom_redirect }}" maxlength="2048">
         </details>
         <p id="client-error" role="alert" hidden></p>
-        <button type="submit">Save allowed clients</button>
+        <button type="submit">Save MCP settings</button>
       </form>
     </section>
-    {% elif not issuer or not is_member %}
+    {% endif %}
+    {% if not issuer or not can_connect %}
     <section class="mcp-panel">
       <h2>Connection unavailable</h2>
-      <p>{{ 'Ask your installation owner to configure remote MCP.' if is_member else 'Sign in with a Library member account to connect.' }}</p>
+      {% if is_owner %}<p>Set an HTTPS origin above to connect your Library.</p>
+      {% else %}<p>Ask your installation owner to enable MCP access for Library members.</p>{% endif %}
     </section>
     {% else %}
     <section class="mcp-panel">

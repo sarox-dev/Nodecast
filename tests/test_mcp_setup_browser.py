@@ -40,54 +40,50 @@ def installation(tmp_path, monkeypatch):
             thread.join(timeout=8)
 
 
-@pytest.mark.parametrize("mode, width", [("solo", 390), ("shared", 1280)])
-def test_first_run_and_mcp_settings(installation, mode, width):
+@pytest.mark.parametrize("width", [390, 1280])
+def test_first_run_and_mcp_settings(installation, width):
     with playwright.sync_playwright() as runner, runner.chromium.launch() as browser:
         page = browser.new_page(viewport={"width": width, "height": 850})
         page.goto(installation)
-        page.get_by_role("radio", name="Only me" if mode == "solo" else "Multiple people").check()
+        playwright.expect(page.get_by_text("Create your owner account")).to_be_visible()
+        assert page.get_by_role("radio").count() == 0
         page.get_by_label("Username").fill("test-owner")
         page.get_by_label("Password", exact=True).fill("Synthetic browser passphrase 39")
         page.get_by_label("Installation setup code").fill(setup_security.setup_token())
         page.get_by_role("button", name="Create account").click()
         page.wait_for_url("**/recovery/setup")
         owner = database.get_user_by_username("test-owner")
-        assert database.has_library(owner) == (mode == "solo")
-        assert database.get_account_mode() == mode
-
-        # Completing recovery itself has dedicated coverage.
+        assert database.has_library(owner)
         with database.get_users_db() as db:
             db.execute("UPDATE users SET recovery_setup_complete=1 WHERE id=?", (owner["id"],))
         page.goto(installation)
-        page.wait_for_url(installation + ("/" if mode == "solo" else "/admin"))
+        page.wait_for_url(installation + "/")
         page.goto(installation + "/mcp/setup")
-        playwright.expect(page.get_by_role("heading", name="MCP connections")).to_be_visible()
+        assert page.locator("#mcp-url").input_value() == "https://nodecast.example/mcp"
+        assert page.locator("#mcp-audience").input_value() == "owner"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-        if mode == "solo":
-            playwright.expect(page.get_by_text("This installation is local")).to_be_visible()
-            assert page.request.get(installation + "/.well-known/oauth-authorization-server").status == 404
-        else:
-            page.get_by_text("Cloudflare Tunnel", exact=True).click()
-            playwright.expect(page.get_by_text("Create a named tunnel", exact=False)).to_be_visible()
-            page.get_by_role("checkbox", name="Claude").check()
-            page.get_by_role("button", name="Save allowed clients").click()
-            playwright.expect(page.get_by_role("status").filter(has_text="Allowed clients saved")).to_be_visible()
 
-            member = page.request.post(installation + "/api/admin/users", data={
-                "username": "test-member", "password": "Synthetic member passphrase 39",
-            })
-            assert member.ok
-            reader = browser.new_page(viewport={"width": 390, "height": 850},
-                                      permissions=["clipboard-read", "clipboard-write"])
-            reader.goto(installation + "/mcp/setup")
-            reader.get_by_label("Username").fill("test-member")
-            reader.get_by_label("Password", exact=True).fill("Synthetic member passphrase 39")
-            reader.get_by_role("button", name="Sign in", exact=True).click()
-            reader.wait_for_url("**/mcp/setup")
-            assert reader.locator("#mcp-url").input_value() == "https://nodecast.example/mcp"
-            reader.get_by_role("button", name="Copy", exact=True).first.click()
-            playwright.expect(reader.get_by_role("status")).to_have_text("Copied to clipboard.")
-            assert reader.evaluate("navigator.clipboard.readText()") == "https://nodecast.example/mcp"
-            assert reader.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            assert reader.request.post(installation + "/mcp/setup/clients",
-                                       headers={"Origin": installation}, form={}).status == 403
+        member = page.request.post(installation + "/api/admin/users", data={
+            "username": "test-member", "password": "Synthetic member passphrase 39",
+        })
+        assert member.ok
+        reader = browser.new_page(viewport={"width": 390, "height": 850},
+                                  permissions=["clipboard-read", "clipboard-write"])
+        reader.goto(installation + "/mcp/setup")
+        reader.get_by_label("Username").fill("test-member")
+        reader.get_by_label("Password", exact=True).fill("Synthetic member passphrase 39")
+        reader.get_by_role("button", name="Sign in", exact=True).click()
+        reader.wait_for_url("**/mcp/setup")
+        playwright.expect(reader.get_by_text("Connection unavailable")).to_be_visible()
+
+        page.get_by_label("Who can connect?").select_option("everyone")
+        page.get_by_role("checkbox", name="Claude").check()
+        page.get_by_role("button", name="Save MCP settings").click()
+        playwright.expect(page.get_by_role("status").filter(has_text="MCP settings saved")).to_be_visible()
+        reader.reload()
+        assert reader.locator("#mcp-url").input_value() == "https://nodecast.example/mcp"
+        reader.get_by_role("button", name="Copy", exact=True).first.click()
+        playwright.expect(reader.get_by_role("status")).to_have_text("Copied to clipboard.")
+        assert reader.evaluate("navigator.clipboard.readText()") == "https://nodecast.example/mcp"
+        assert reader.request.post(installation + "/mcp/setup/clients",
+                                   headers={"Origin": installation}, form={}).status == 403

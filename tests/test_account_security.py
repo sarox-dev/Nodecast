@@ -64,14 +64,16 @@ def test_nonexistent_member_reset_stays_generic(tmp_path, monkeypatch):
     assert account_security.reset_request_status(secret) == {"status": "pending"}
 
 
-def test_control_roles_cannot_use_member_knowledge_dependencies(tmp_path, monkeypatch):
+def test_owner_and_member_can_use_their_own_library(tmp_path, monkeypatch):
     _isolated(tmp_path, monkeypatch)
     owner = database.create_user_in_db("owner", "hash", role="owner")
     member = database.create_user_in_db("member", "hash", role="member")
-    with pytest.raises(HTTPException) as denied:
-        asyncio.run(auth.get_member_user({"user_id": owner}))
-    assert denied.value.status_code == 403
-    assert asyncio.run(auth.get_member_user({"user_id": member}))["user_id"] == member
+    moderator = database.create_user_in_db("moderator", "hash", role="moderator")
+    for user_id in (owner, member):
+        assert asyncio.run(auth.get_member_user({"user_id": user_id}))["user_id"] == user_id
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(auth.get_member_user({"user_id": moderator}))
+    assert error.value.status_code == 403
 
 
 def test_locked_ai_policy_resolves_to_owner_configuration(tmp_path, monkeypatch):

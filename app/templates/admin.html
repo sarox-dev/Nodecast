@@ -67,6 +67,7 @@
   <aside>
     <div class="brand"><img src="/static/logo.png" alt="">Nodecast <span class="muted">Admin</span></div>
     <nav class="nav">
+      {% if user.role == 'owner' %}<a href="/">My Library</a>{% endif %}
       <a href="/mcp/setup">MCP connections</a>
       <button class="active" data-view="overview">Overview</button>
       {% if can_manage_members %}<button data-view="accounts">Accounts</button>{% endif %}
@@ -129,7 +130,7 @@ async function loadSessionAccounts() {
     button.type='button'; button.textContent=`Switch to ${account.username}`;
     button.onclick=async()=>{button.disabled=true;try{
       const result=await api('/auth/switch-account',{method:'POST',body:JSON.stringify({user_id:account.id})});
-      if(result.user?.role==='member') await restoreMemberExtension();
+      if(['owner','member'].includes(result.user?.role)) await restoreMemberExtension();
       location.href='/';
     }catch(error){button.disabled=false;toast(error.message||'Could not switch account.',true)}};
     list.appendChild(button);
@@ -137,7 +138,7 @@ async function loadSessionAccounts() {
 }
 document.querySelector('#logout').onclick=async e=>{e.preventDefault();try{
   const result=await api('/auth/logout',{method:'POST'});
-  if(result.has_active_account){const next=await api('/auth/me');if(next.role==='member')await restoreMemberExtension();location.href='/'}
+  if(result.has_active_account){const next=await api('/auth/me');if(['owner','member'].includes(next.role))await restoreMemberExtension();location.href='/'}
   else location.href='/login';
 }catch(error){toast(error.message||'Could not log out.',true)}};
 overview().catch(e=>toast(e.message,true));

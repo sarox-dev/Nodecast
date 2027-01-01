@@ -37,15 +37,7 @@ def startup():
     if user_count() == 0:
         from app.services.setup_security import setup_token
         setup_token()
-    from app.services.database import get_account_mode, get_global_setting, member_count, set_global_setting
-    mode = get_account_mode()
-    if mode == "solo" and os.getenv("NODECAST_BIND_HOST", "127.0.0.1") not in {"127.0.0.1", "::1", "localhost"}:
-        raise RuntimeError("Single-account installations must bind to loopback")
-    if mode == "personal" and member_count() > 1:
-        raise RuntimeError(
-            "NODECAST_ACCOUNT_MODE=personal cannot start with more than one Library member; "
-            "remove extra members before switching from shared mode"
-        )
+    from app.services.database import get_global_setting, set_global_setting
     if get_global_setting("auto_update", "") == "":
         enabled = os.getenv("AUTO_UPDATE_DEFAULT", "false").lower() == "true"
         set_global_setting("auto_update", "true" if enabled else "false")
@@ -107,8 +99,8 @@ def login_page(request: Request):
 @app.get("/register")
 def register_page(request: Request):
     no_users = user_count() == 0
-    from app.services.database import get_account_mode, get_registration_setting
-    if not no_users and (get_account_mode() == "solo" or not get_registration_setting()):
+    from app.services.database import get_registration_setting
+    if not no_users and not get_registration_setting():
         return RedirectResponse(url="/login")
     return templates.TemplateResponse(request, "register.html", {"no_users": no_users})
 
@@ -261,11 +253,10 @@ def server_health():
 
 @app.get("/api/server/settings")
 def get_server_settings(_admin: dict = Depends(require_admin)):
-    from app.services.database import get_account_mode, get_global_setting
+    from app.services.database import get_global_setting
     return {
         "auto_update": get_global_setting("auto_update", "false") == "true",
         "installation_mode": os.getenv("NODECAST_INSTALL_MODE", "docker"),
-        "account_mode": get_account_mode(),
         "network_access": "lan" if os.getenv("NODECAST_BIND_HOST", "127.0.0.1") == "0.0.0.0" else "local",
         "public_origin": os.getenv("NODECAST_PUBLIC_ORIGIN", ""),
     }

@@ -85,3 +85,36 @@ def test_registered_client_callback_is_exact(tmp_path, monkeypatch):
     for wrong_callback in (mcp_oauth.CHATGPT_REDIRECT, mcp_oauth.CLAUDE_REDIRECT + "?extra=1"):
         with pytest.raises(HTTPException):
             authorization_params(QueryParams(params | {"redirect_uri": wrong_callback}), issuer)
+
+
+def test_owner_only_revokes_member_grants_and_preserves_owner_access(tmp_path, monkeypatch):
+    monkeypatch.setattr(database, "CONTENTS_DIR", tmp_path)
+    monkeypatch.setattr(database, "USERS_DB_PATH", tmp_path / "users.db")
+    owner = database.create_registered_user("owner", "hash", owner=True)
+    member = database.create_user_in_db("member", "hash")
+    verifier = "a" * 43
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    options = dict(client_id=mcp_oauth.CHATGPT_CLIENT, redirect_uri=mcp_oauth.CHATGPT_REDIRECT,
+                   resource="https://nodecast.example/mcp")
+    settings = mcp_oauth.client_settings()
+
+    def authorize(user_id):
+        return mcp_oauth.issue_code(user_id=user_id, challenge=challenge, scope="nodecast:read", **options)
+
+    def grant(user_id):
+        return mcp_oauth.exchange(grant_type="authorization_code", secret=authorize(user_id),
+                                  verifier=verifier, **options)
+
+    assert authorize(member) is None
+    owner_grant = grant(owner)
+    mcp_oauth.save_client_settings(settings | {"audience": "everyone"})
+    member_grant = grant(member)
+    unredeemed = authorize(member)
+    assert mcp_oauth.get_grant(member_grant["access_token"], options["resource"])["user_id"] == member
+
+    mcp_oauth.save_client_settings(settings)
+    assert mcp_oauth.get_grant(owner_grant["access_token"], options["resource"])["user_id"] == owner
+    assert mcp_oauth.get_grant(member_grant["access_token"], options["resource"]) is None
+    assert mcp_oauth.exchange(grant_type="refresh_token", secret=member_grant["refresh_token"], **options) is None
+    mcp_oauth.save_client_settings(settings | {"audience": "everyone"})
+    assert mcp_oauth.exchange(grant_type="authorization_code", secret=unredeemed, verifier=verifier, **options) is None

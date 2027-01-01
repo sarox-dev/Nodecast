@@ -141,14 +141,11 @@ if [[ -f "$INSTALL_DIR/.nodecast-install" ]]; then PREVIOUS_MODE="$(sed -n 's/^m
 ok "Mode: $MODE · Directory: $INSTALL_DIR"
 
 step "Choosing network access"
-CURRENT_ACCOUNT_MODE=""; CURRENT_BIND=""; current_origin=""
+CURRENT_BIND=""; current_origin=""
 if [[ -f "$INSTALL_DIR/.env" ]]; then
-  CURRENT_ACCOUNT_MODE="$(sed -n 's/^NODECAST_ACCOUNT_MODE=//p' "$INSTALL_DIR/.env" | tail -1)"
   CURRENT_BIND="$(sed -n 's/^NODECAST_BIND_HOST=//p' "$INSTALL_DIR/.env" | tail -1)"
   current_origin="$(sed -n 's/^NODECAST_PUBLIC_ORIGIN=//p' "$INSTALL_DIR/.env" | tail -1)"
 fi
-ACCOUNT_MODE="${NODECAST_ACCOUNT_MODE:-${CURRENT_ACCOUNT_MODE:-shared}}"
-[[ "$ACCOUNT_MODE" == "personal" || "$ACCOUNT_MODE" == "shared" ]] || fail "NODECAST_ACCOUNT_MODE must be 'personal' or 'shared'."
 
 NETWORK_ACCESS="${NODECAST_NETWORK_ACCESS:-}"
 if [[ -z "$NETWORK_ACCESS" ]]; then
@@ -169,7 +166,7 @@ if [[ "$NETWORK_ACCESS" == "lan" ]]; then
   [[ "$LAN_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || fail "Enter a valid LAN IPv4 address or hostname without http:// or a port."
   warn "LAN mode trusts your local network. Do not expose this port directly to the internet."
 fi
-ok "Accounts: $ACCOUNT_MODE · Network: $NETWORK_ACCESS"
+ok "Network: $NETWORK_ACCESS"
 
 step "Downloading the latest verified release"
 LATEST_TAG="$(curl -fsSL -H 'Accept: application/vnd.github+json' -H 'User-Agent: Nodecast-Installer' "https://api.github.com/repos/$REPO/releases/latest" | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
@@ -215,7 +212,7 @@ APP_PORT="$(sed -n 's/^APP_PORT=//p' "$INSTALL_DIR/.env" | tail -1)"; APP_PORT="
 [[ "$APP_PORT" =~ ^[0-9]+$ ]] && (( APP_PORT >= 1 && APP_PORT <= 65535 )) || fail "APP_PORT in .env must be between 1 and 65535."
 ORIGIN_HOST="localhost"; [[ "$NETWORK_ACCESS" == "lan" ]] && ORIGIN_HOST="$LAN_HOST"
 PUBLIC_ORIGIN="$(public_origin_for "$current_origin" "$ORIGIN_HOST" "$APP_PORT")"
-for pair in "NODECAST_ACCOUNT_MODE=$ACCOUNT_MODE" "NODECAST_BIND_HOST=$([[ "$NETWORK_ACCESS" == "lan" ]] && printf '0.0.0.0' || printf '127.0.0.1')" "NODECAST_PUBLIC_ORIGIN=$PUBLIC_ORIGIN"; do
+for pair in "NODECAST_BIND_HOST=$([[ "$NETWORK_ACCESS" == "lan" ]] && printf '0.0.0.0' || printf '127.0.0.1')" "NODECAST_PUBLIC_ORIGIN=$PUBLIC_ORIGIN"; do
   key="${pair%%=*}"; value="${pair#*=}"
   if grep -q "^${key}=" "$INSTALL_DIR/.env"; then sed -i.bak "s|^${key}=.*|${key}=${value}|" "$INSTALL_DIR/.env" && rm -f "$INSTALL_DIR/.env.bak"; else printf '%s=%s\n' "$key" "$value" >> "$INSTALL_DIR/.env"; fi
 done
@@ -284,7 +281,6 @@ if [[ "$AUTO_UPDATE" == "true" ]]; then ok "Automatic update checks are enabled"
 printf "\n${GREEN}${BOLD}Nodecast %s is ready.${RESET}\n" "$LATEST_TAG"
 printf "${DIM}────────────────────────────────────────────${RESET}\n"
 printf "  Mode       %s%s%s\n" "$BOLD" "$MODE" "$RESET"
-printf "  Accounts   %s\n" "$ACCOUNT_MODE"
 printf "  Access     %s\n" "$NETWORK_ACCESS"
 printf "  Address    ${CYAN}http://localhost:%s${RESET}\n" "$APP_PORT"
 printf "  Directory  %s\n\n" "$INSTALL_DIR"
